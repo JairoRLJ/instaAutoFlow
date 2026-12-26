@@ -2,6 +2,8 @@
 
 Automação para Instagram que roda na sua própria conta da Vercel e do Supabase: responde comentários, directs e stories por palavra-chave, com IA opcional.
 
+![Página inicial do instaAutoFlow](docs/inicio.jpg)
+
 ## O que faz
 
 - **Comentário vira direct:** quem comenta a palavra-chave recebe texto, botões, cartão ou mídia, com resposta pública opcional.
@@ -12,6 +14,16 @@ Automação para Instagram que roda na sua própria conta da Vercel e do Supabas
 - **Resultados:** directs enviados e cliques nos links, por automação.
 - **Modelos prontos** e `{usuario}` para citar o @ da pessoa.
 - **Perguntas iniciais** do Instagram (até 4).
+
+## Telas
+
+Imagens com dados de exemplo.
+
+| Automações | Conversas |
+|---|---|
+| ![Lista de automações e modelos prontos](docs/automacoes.jpg) | ![Conversa por direct dentro do painel](docs/conversas.jpg) |
+
+![Painel com o resumo da conta](docs/painel.jpg)
 
 ## Como instalar
 

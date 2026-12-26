@@ -11,7 +11,7 @@ function RedirectWhenConnected() {
 
   useEffect(() => {
     const code = searchParams.get("code")
-    if (code) router.replace(`/dashboard?code=${encodeURIComponent(code)}`)
+    if (code) router.replace(`/dashboard?${new URLSearchParams({ code, state: searchParams.get("state") || "" })}`)
     else if (searchParams.get("error")) toast.error("O acesso ao Instagram foi cancelado ou recusado.")
     else if (localStorage.getItem("ig_user_id")) router.replace("/dashboard")
   }, [searchParams, router])

@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server"
 import { getSupabaseServerClient } from "@/lib/supabase-server"
 import { subscribeToWebhooks } from "@/lib/instagram-account"
 import { setInstagramSession } from "@/lib/instagram-session"
+import { OAUTH_STATE_COOKIE } from "@/lib/oauth-state"
 
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams
@@ -17,6 +18,7 @@ export async function GET(request: NextRequest) {
   if (code) {
     const redirectUrl = new URL("/", request.url)
     redirectUrl.searchParams.set("code", code)
+    redirectUrl.searchParams.set("state", searchParams.get("state") || "")
     return NextResponse.redirect(redirectUrl)
   }
 
@@ -26,8 +28,12 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
-    const { code } = body
+    const { code, state } = body
     if (!code) return NextResponse.json({ error: "No code" }, { status: 400 })
+    // Only the browser that started the login has this cookie, so nobody can be signed in to someone else's account.
+    if (!state || state !== request.cookies.get(OAUTH_STATE_COOKIE)?.value) {
+      return NextResponse.json({ error: "Invalid login state" }, { status: 403 })
+    }
 
     // 1. Env Vars
     const clientId = process.env.INSTAGRAM_APP_ID
@@ -121,6 +127,7 @@ export async function POST(request: NextRequest) {
 
     const response = NextResponse.json({ success: true, username, userId: loginUserId, profilePic, webhookActive })
     setInstagramSession(response, loginUserId, Number(expiresIn))
+    response.cookies.delete(OAUTH_STATE_COOKIE)
     return response
 
   } catch (error: any) {

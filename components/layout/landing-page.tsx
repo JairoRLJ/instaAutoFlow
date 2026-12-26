@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { AtSign, Check, Inbox, Instagram, MessageCircle, MousePointerClick, Sparkles, Terminal } from "lucide-react"
 import { Logo } from "@/components/layout/logo"
+import { startOAuthState } from "@/lib/oauth-state"
 
 const STEPS = [
   { title: "Escolha a palavra", text: "ex.: quem comentar LINK no seu Reel" },
@@ -29,6 +30,7 @@ export function LandingPage() {
       client_id: process.env.NEXT_PUBLIC_INSTAGRAM_APP_ID || "",
       redirect_uri: process.env.NEXT_PUBLIC_INSTAGRAM_REDIRECT_URI || "",
       response_type: "code",
+      state: startOAuthState(),
       scope: "instagram_business_basic,instagram_business_manage_messages,instagram_business_manage_comments",
     }).toString()
     window.location.href = url.href

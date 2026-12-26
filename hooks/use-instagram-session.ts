@@ -19,12 +19,14 @@ function once(key: string, run: () => Promise<boolean>) {
   return shared.result
 }
 
-async function login(code: string) {
-  const res = await fetch("/api/instagram/callback", { method: "POST", body: JSON.stringify({ code }) })
+async function login(code: string, state: string | null) {
+  const res = await fetch("/api/instagram/callback", { method: "POST", body: JSON.stringify({ code, state }) })
   const data = await res.json().catch(() => ({}))
   if (!data.success) {
     console.error("Login failed:", data.error)
-    toast.error("Não foi possível entrar com o Instagram. Tente novamente.")
+    toast.error(res.status === 403
+      ? "Este login expirou ou começou em outro navegador ou endereço. Clique em Conectar Instagram de novo."
+      : "Não foi possível entrar com o Instagram. Tente novamente.")
     return false
   }
   clearSavedSession()
@@ -54,7 +56,7 @@ export function useInstagramSession() {
     const code = searchParams.get("code")
     const savedId = localStorage.getItem("ig_user_id")
 
-    const valid = code ? once(`code:${code}`, () => login(code))
+    const valid = code ? once(`code:${code}`, () => login(code, searchParams.get("state")))
       : savedId ? once(`session:${savedId}`, () => checkSession(savedId))
         : Promise.resolve(false)
 

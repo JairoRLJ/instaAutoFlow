@@ -68,6 +68,19 @@ async function main() {
   assert.equal(bad.status, 400)
   assert.equal(queries.length, 0, 'invalid questions must not delete the saved ones')
 
+  // Login: the state must come back to the browser that started it
+  const callback = load('app/api/instagram/callback/route.ts')
+  assert.equal(new URL((await callback.GET(request('GET', { params: 'code=c&state=s1' }))).url).searchParams.get('state'), 's1')
+  let exchanged = 0
+  global.fetch = async () => { exchanged++; return Response.json({ error_message: 'authorization code has been used' }, { status: 400 }) }
+  process.env.INSTAGRAM_APP_ID = 'app'
+  for (const [cookie, state] of [[undefined, 's1'], ['s1', 's2'], [undefined, undefined], ['', '']]) {
+    assert.equal((await callback.POST(request('POST', { token: cookie, body: { code: 'c', state } }))).status, 403)
+  }
+  assert.equal(exchanged, 0, 'a forged login must not reach Instagram')
+  assert.equal((await callback.POST(request('POST', { token: 's1', body: { code: 'c', state: 's1' } }))).status, 400)
+  assert.equal(exchanged, 1, 'a matching state continues to the code exchange')
+
   // Keywords: accents, case, emoji and whole words
   const { keywordMatches } = load('lib/automation-matching.ts')
   for (const [keyword, text] of [['maçã', 'quero maçã'], ['preço', 'PRECO?'], ['preco', 'qual o preço'], ['🔥', 'top 🔥🔥'], ['c++', 'curso de c++!']]) {
@@ -125,6 +138,6 @@ async function main() {
   assert.equal(called, false)
   console.error = logError
 
-  console.log(`PASS: ${checked} handlers require a session; ownership, keywords, tracked links, token refresh and AI key checks`)
+  console.log(`PASS: ${checked} handlers require a session; ownership, keywords, tracked links, login state, token refresh and AI key checks`)
 }
 main().catch((error) => { console.error(error); process.exitCode = 1 })

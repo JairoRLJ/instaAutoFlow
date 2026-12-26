@@ -62,7 +62,7 @@ const request = (method, token, body, params = '', authorization = '') => ({
 })
 
 async function run() {
-  process.env.INSTAGRAM_APP_SECRET = 'instagram-test-secret'
+  process.env.META_APP_SECRET = 'instagram-test-secret'
   process.env.CRON_SECRET = 'cron-test-secret'
   const { db, events } = mockDatabase()
   const load = loadTypeScript({
@@ -119,7 +119,7 @@ async function run() {
   let networkError = false
   global.fetch = async (input, options) => {
     const url = new URL(input)
-    assert.equal(url.host, 'graph.instagram.com')
+    assert.equal(url.host, 'graph.facebook.com')
     if (url.pathname.endsWith('/comments')) {
       assert.equal(options.headers.Authorization, 'Bearer test-token')
       return Response.json(url.searchParams.has('after') ? { data: fixtures.slice(1) } : {
@@ -127,7 +127,9 @@ async function run() {
       })
     }
     if (url.pathname.endsWith('/replies') && options.method !== 'POST') return Response.json({ data: [] })
-    sends.push(JSON.parse(options.body))
+    const sent = JSON.parse(options.body)
+    if (sent.recipient) assert.equal(url.pathname, `/v27.0/${owner.business_account_id}/messages`)
+    sends.push(sent)
     if (networkError) throw new Error('Mock connection interruption')
     if (rateLimited) return Response.json({ error: { code: 4 } }, { status: 429 })
     return Response.json({ id: 'message' })
@@ -152,7 +154,7 @@ async function run() {
     { field: 'comments', value: { ...fixtures[0], media: { id: '11' } } },
     { field: 'comments', value: { ...fixtures[0], id: '108', media: { id: '12' } } },
   ] }] })
-  const signature = 'sha256=' + crypto.createHmac('sha256', process.env.INSTAGRAM_APP_SECRET).update(raw).digest('hex')
+  const signature = 'sha256=' + crypto.createHmac('sha256', process.env.META_APP_SECRET).update(raw).digest('hex')
   await webhook.POST({ text: async () => raw, headers: { get: () => signature } })
   assert.equal(sends.filter((send) => send.recipient?.comment_id === '101').length, 1, 'a later webhook must share the sweep claim')
   assert.equal(sends.filter((send) => send.recipient?.comment_id === '108').length, 1, 'mixed webhook still delivers the selected second post')

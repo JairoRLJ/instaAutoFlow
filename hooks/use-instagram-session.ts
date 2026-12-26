@@ -26,6 +26,7 @@ async function login(code: string, state: string | null) {
     console.error("Login failed:", data.error)
     toast.error(res.status === 403
       ? "Este login expirou ou começou em outro navegador ou endereço. Clique em Conectar Instagram de novo."
+      : res.status === 422 ? data.error
       : "Não foi possível entrar com o Instagram. Tente novamente.")
     return false
   }

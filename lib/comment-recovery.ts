@@ -2,9 +2,9 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { automationPostIds } from "./automation-posts"
 import { matchCommentAutomation } from "./automation-matching"
 import { isOwnComment, type CommentOwner, type InstagramComment } from "./comment-automation"
+import { GRAPH } from "./instagram-api"
 import type { Automation } from "./types"
 
-const GRAPH = "https://graph.instagram.com/v24.0"
 const PRIVATE_REPLY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
 const WEBHOOK_WAIT_MS = 2 * 60 * 1000
 const PAGE_SIZE = 50
@@ -41,7 +41,7 @@ export async function getRecoveryPosts(owner: CommentOwner, rules: Automation[])
   const keywordRules = rules.filter((rule) => rule.trigger_type === "keyword")
   const ids = new Set(keywordRules.flatMap((rule) => automationPostIds(rule.specific_media_id)))
   if (keywordRules.some((rule) => !automationPostIds(rule.specific_media_id).length)) {
-    const page = await graphPage<{ id: string }>(owner.access_token, "me/media", "id", 12)
+    const page = await graphPage<{ id: string }>(owner.access_token, `${owner.business_account_id}/media`, "id", 12)
     for (const post of page.data) if (/^\d{1,32}$/.test(post.id)) ids.add(post.id)
   }
   return [...ids]

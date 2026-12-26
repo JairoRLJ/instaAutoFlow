@@ -40,7 +40,7 @@ async function test(matched, profileFails = false, story = false) {
     },
     '@/lib/ai-reply': {}, '@/lib/unlock-tracking': { unlockKey: () => 'key' },
   }
-  process.env.INSTAGRAM_APP_SECRET = 'test-secret'
+  process.env.META_APP_SECRET = 'test-secret'
   // Relative imports from the shared response sender use the same Graph mock.
   mocks['./instagram-api'] = mocks['@/lib/instagram-api']
   const webhook = loadTypeScript(mocks)('app/api/instagram/webhook/route.ts')

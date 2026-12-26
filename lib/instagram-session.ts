@@ -4,7 +4,7 @@ import type { NextRequest, NextResponse } from "next/server"
 const SESSION_COOKIE = "insta_session"
 
 function sign(payload: string) {
-  const secret = process.env.INSTAGRAM_APP_SECRET || (process.env.NODE_ENV !== "production" && process.env.SUPABASE_SERVICE_ROLE_KEY)
+  const secret = process.env.META_APP_SECRET || (process.env.NODE_ENV !== "production" && process.env.SUPABASE_SERVICE_ROLE_KEY)
   return secret && createHmac("sha256", secret).update(`instap8-session:${payload}`).digest()
 }
 

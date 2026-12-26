@@ -4,7 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const loadTypeScript = require('./load-typescript.cjs')
 
-process.env.INSTAGRAM_APP_SECRET = 'test-secret'
+process.env.META_APP_SECRET = 'test-secret'
 process.env.CRON_SECRET = 'cron-secret'
 process.env.NEXT_PUBLIC_INSTAGRAM_REDIRECT_URI = 'https://app.example/api/instagram/callback'
 
@@ -22,7 +22,7 @@ const db = { from(table) {
 } }
 const load = loadTypeScript({
   'next/server': { NextResponse: {
-    json: (data, options) => ({ data, status: options?.status || 200, cookies: { delete() {} } }),
+    json: (data, options) => ({ data, status: options?.status || 200, cookies: { delete() {}, set() {} } }),
     redirect: (url, status) => ({ url: String(url), status, headers: new Map() }),
   } },
   '@/lib/supabase-server': { getSupabaseServerClient: async () => db },
@@ -72,14 +72,41 @@ async function main() {
   const callback = load('app/api/instagram/callback/route.ts')
   assert.equal(new URL((await callback.GET(request('GET', { params: 'code=c&state=s1' }))).url).searchParams.get('state'), 's1')
   let exchanged = 0
-  global.fetch = async () => { exchanged++; return Response.json({ error_message: 'authorization code has been used' }, { status: 400 }) }
-  process.env.INSTAGRAM_APP_ID = 'app'
+  global.fetch = async () => { exchanged++; return Response.json({ error: { code: 100 } }, { status: 400 }) }
+  process.env.NEXT_PUBLIC_META_APP_ID = 'app'
   for (const [cookie, state] of [[undefined, 's1'], ['s1', 's2'], [undefined, undefined], ['', '']]) {
     assert.equal((await callback.POST(request('POST', { token: cookie, body: { code: 'c', state } }))).status, 403)
   }
   assert.equal(exchanged, 0, 'a forged login must not reach Instagram')
-  assert.equal((await callback.POST(request('POST', { token: 's1', body: { code: 'c', state: 's1' } }))).status, 400)
+  const logError = console.error
+  console.error = () => {}
+  const signIn = () => callback.POST(request('POST', { token: 's1', body: { code: 'c', state: 's1' } }))
+  assert.equal((await signIn()).status, 400)
   assert.equal(exchanged, 1, 'a matching state continues to the code exchange')
+
+  // Unified login: exactly one account, saved and subscribed by its own ID
+  let accounts = []
+  const calls = []
+  global.fetch = async (input) => {
+    const url = new URL(input)
+    assert.equal(url.host, 'graph.facebook.com')
+    calls.push(url.pathname.replace('/v27.0/', ''))
+    if (url.pathname.endsWith('/access_token')) return Response.json({ access_token: 'system-token' })
+    return Response.json(url.pathname.endsWith('/subscribed_apps') ? { success: true } : { data: accounts })
+  }
+  for (accounts of [[], [{ id: '1' }, { id: '2' }]]) {
+    queries = []
+    assert.equal((await signIn()).status, 422)
+    assert.equal(queries.length, 0, 'an unclear account must not be saved')
+  }
+  accounts = [{ id: '17841467908142441', username: 'owner' }]
+  const signedIn = await signIn()
+  assert.equal(signedIn.data.userId, '17841467908142441')
+  assert.equal(signedIn.data.webhookActive, true)
+  const [, savedUser] = queries[0].filters.find(([method]) => method === 'upsert')
+  assert.equal(savedUser.business_account_id, '17841467908142441')
+  assert.equal(savedUser.token_expires_at, null, 'a token without expires_in never expires')
+  assert.equal(calls.at(-1), '17841467908142441/subscribed_apps')
 
   // Keywords: accents, case, emoji and whole words
   const { keywordMatches } = load('lib/automation-matching.ts')
@@ -113,23 +140,6 @@ async function main() {
   assert.equal(clicks(), 0, 'link previews are not clicks')
   assert.equal((await click('2')).url, 'https://app.example/')
 
-  // Token refresh
-  rows = (table, entry) => entry.filters.some(([method]) => method === 'update') ? null : [{ id: 'me', access_token: 'old' }]
-  queries = []
-  global.fetch = async (url) => {
-    assert.equal(new URL(url).searchParams.get('access_token'), 'old')
-    return Response.json({ access_token: 'new', expires_in: 100 })
-  }
-  const cron = load('app/api/cron/refresh-tokens/route.ts')
-  assert.deepEqual((await cron.GET(request('GET', { auth: 'Bearer cron-secret' }))).data, { refreshed: 1, failed: 0 })
-  assert.equal(queries[1].filters[0][1].access_token, 'new')
-  queries = []
-  global.fetch = async () => Response.json({ error: { code: 190 } }, { status: 400 })
-  const logError = console.error
-  console.error = () => {}
-  assert.deepEqual((await cron.GET(request('GET', { auth: 'Bearer cron-secret' }))).data, { refreshed: 0, failed: 1 })
-  assert.equal(queries.length, 1, 'a failed refresh keeps the current token')
-
   // The server AI key never goes to a custom URL
   process.env.GROQ_API_KEY = 'server-key'
   let called = false
@@ -138,6 +148,6 @@ async function main() {
   assert.equal(called, false)
   console.error = logError
 
-  console.log(`PASS: ${checked} handlers require a session; ownership, keywords, tracked links, login state, token refresh and AI key checks`)
+  console.log(`PASS: ${checked} handlers require a session; ownership, keywords, tracked links, unified login and AI key checks`)
 }
 main().catch((error) => { console.error(error); process.exitCode = 1 })

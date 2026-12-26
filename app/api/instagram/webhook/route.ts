@@ -8,7 +8,6 @@ import {
   sendTextDM,
   sendSenderAction,
   fetchProfile,
-  verifyIdOwnership,
 } from "@/lib/instagram-api"
 import { generateAIReply } from "@/lib/ai-reply"
 import { bumpUnlockAttempt, clearUnlockAttempts, unlockKey } from "@/lib/unlock-tracking"
@@ -19,22 +18,17 @@ import { sendAutomationResponse, sendFollowGate, verifyFollowStatus } from "@/li
 
 const WEBHOOK_VERIFY_TOKEN = process.env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN
 const WEBHOOK_OWNER_FIELDS = `${COMMENT_OWNER_FIELDS},groq_auto_reply_enabled,groq_api_key,ai_context,ai_base_url,ai_model`
-// Meta signs every webhook POST with HMAC-SHA256 of the raw body. Depending on app setup the
-// signing key is the Instagram app secret or the parent Meta app secret, so accept either.
-const APP_SECRETS = [process.env.INSTAGRAM_APP_SECRET, process.env.META_APP_SECRET].filter(
-  (s): s is string => Boolean(s),
-)
+// Meta signs every webhook POST with HMAC-SHA256 of the raw body, keyed by the app secret.
+const APP_SECRET = process.env.META_APP_SECRET
 
 function isValidSignature(rawBody: string, signatureHeader: string | null): boolean {
-  if (APP_SECRETS.length === 0 || !signatureHeader?.startsWith("sha256=")) return false
+  if (!APP_SECRET || !signatureHeader?.startsWith("sha256=")) return false
   const received = signatureHeader.slice("sha256=".length)
-  return APP_SECRETS.some((secret) => {
-    const expected = crypto.createHmac("sha256", secret).update(rawBody, "utf8").digest("hex")
-    return (
-      received.length === expected.length &&
-      crypto.timingSafeEqual(Buffer.from(received, "utf8"), Buffer.from(expected, "utf8"))
-    )
-  })
+  const expected = crypto.createHmac("sha256", APP_SECRET).update(rawBody, "utf8").digest("hex")
+  return (
+    received.length === expected.length &&
+    crypto.timingSafeEqual(Buffer.from(received, "utf8"), Buffer.from(expected, "utf8"))
+  )
 }
 
 // Max times we'll send the gate card for an unverifiable follow status on a single unlock event.
@@ -76,14 +70,9 @@ export async function POST(request: NextRequest) {
     const rawBody = await request.text()
     const signature = request.headers.get("x-hub-signature-256")
     if (!isValidSignature(rawBody, signature)) {
-      // Hash prefixes are safe to log and let us tell a wrong secret from a mutated body.
-      const computed = APP_SECRETS.map(
-        (s, i) =>
-          `${i === 0 ? "IG" : "META"}:${crypto.createHmac("sha256", s).update(rawBody, "utf8").digest("hex").slice(0, 12)}`,
-      ).join(" ")
       console.error(
         `[webhook] 401: ${!signature ? "no x-hub-signature-256 header" : "signature mismatch"}; ` +
-          `secrets configured: ${APP_SECRETS.length}; received=${signature?.slice(7, 19) ?? "-"} computed=[${computed}] bodyLen=${rawBody.length}`,
+          `META_APP_SECRET ${APP_SECRET ? "set" : "missing"}; bodyLen=${rawBody.length}`,
       )
       if (process.env.DISABLE_WEBHOOK_SIGNATURE_CHECK === "true") {
         console.warn("[webhook] SIGNATURE CHECK BYPASSED — remove DISABLE_WEBHOOK_SIGNATURE_CHECK after debugging")
@@ -106,7 +95,7 @@ export async function POST(request: NextRequest) {
 
       const webhookId = entry.id
 
-      // ---------- User resolution: direct, payload fallback, token verify ----------
+      // ---------- User resolution: direct, payload fallback ----------
       let { data: user } = await supabase
         .from("users")
         .select(WEBHOOK_OWNER_FIELDS)
@@ -134,20 +123,6 @@ export async function POST(request: NextRequest) {
             await supabase.from("users").update({ page_id: webhookId }).eq("id", fallbackUser.id)
             user = fallbackUser
             break
-          }
-        }
-      }
-
-      if (!user) {
-        const { data: allUsers } = await supabase.from("users").select(WEBHOOK_OWNER_FIELDS)
-        if (allUsers) {
-          for (const candidate of allUsers) {
-            if (!candidate.access_token) continue
-            if (await verifyIdOwnership(candidate.access_token, webhookId)) {
-              await supabase.from("users").update({ page_id: webhookId }).eq("id", candidate.id)
-              user = candidate
-              break
-            }
           }
         }
       }
@@ -195,11 +170,11 @@ export async function POST(request: NextRequest) {
         if (content.check_follow === true) {
           const follow = await verifyFollowStatus(senderId, user.access_token)
           if (follow.follows === false || follow.error === "auth") {
-            await sendFollowGate(user.access_token, recipient, content, { username: user.username, ruleId: match.id })
+            await sendFollowGate(user, recipient, content, { username: user.username, ruleId: match.id })
             continue
           }
         }
-        await sendAutomationResponse(user.access_token, recipient, content)
+        await sendAutomationResponse(user, recipient, content)
       }
 
       // ============================================================
@@ -332,7 +307,7 @@ export async function POST(request: NextRequest) {
                       // AI fallback: if no keyword rule matched, try AI auto-reply
                       if (user.groq_auto_reply_enabled && triggerType !== "postback") {
                         console.log(`[webhook] 🤖 No rule match — trying AI auto-reply for DM from ${senderId}`)
-                        await sendSenderAction(user.access_token, senderId, "mark_seen")
+                        await sendSenderAction(user, senderId, "mark_seen")
                         const conv = await incomingSaved // AI needs history; keyword replies do not.
                         const { data: recentMessages } = conv
                           ? await supabase
@@ -348,8 +323,8 @@ export async function POST(request: NextRequest) {
                         }))
                         const aiReply = await generateAIReply(triggerValue, user.ai_context || "", history, user.groq_api_key, user.ai_base_url, user.ai_model)
                         if (aiReply) {
-                          await sendSenderAction(user.access_token, senderId, "typing_on")
-                          const result = await sendTextDM(user.access_token, { id: senderId }, aiReply)
+                          await sendSenderAction(user, senderId, "typing_on")
+                          const result = await sendTextDM(user, { id: senderId }, aiReply)
                           if (result?.ok && conv) {
                             try {
                               await supabase.from("messages").insert({
@@ -377,7 +352,7 @@ export async function POST(request: NextRequest) {
 
                     // Mark message as seen for human-like flow
                     if (content.mark_seen !== false) {
-                      await sendSenderAction(user.access_token, senderId, "mark_seen")
+                      await sendSenderAction(user, senderId, "mark_seen")
                     }
 
                     // ---------- Follow gate for DMs ----------
@@ -393,7 +368,7 @@ export async function POST(request: NextRequest) {
                         if (followResult.follows === true) {
                           await clearUnlockAttempts(attemptKey)
                           console.log(`[webhook] ✅ DM unlock verified for @${senderId}`)
-                          const result = await sendAutomationResponse(user.access_token, { id: senderId }, content)
+                          const result = await sendAutomationResponse(user, { id: senderId }, content)
                           const conv = await incomingSaved
                           if (result?.ok && conv) {
                             try {
@@ -413,7 +388,7 @@ export async function POST(request: NextRequest) {
                         } else if (followResult.follows === false) {
                           await clearUnlockAttempts(attemptKey)
                           console.log(`[webhook] ❌ DM unlock rejected: @${senderId} still doesn't follow`)
-                          const result = await sendFollowGate(user.access_token, { id: senderId }, content, { username: user.username, ruleId: match.id, title: "❌ Você ainda não segue", subtitle: `Siga @${user.username} e toque no botão de novo.` }, true)
+                          const result = await sendFollowGate(user, { id: senderId }, content, { username: user.username, ruleId: match.id, title: "❌ Você ainda não segue", subtitle: `Siga @${user.username} e toque no botão de novo.` }, true)
                           const conv = await incomingSaved
                           if (result?.ok && conv) {
                             try {
@@ -437,7 +412,7 @@ export async function POST(request: NextRequest) {
                                                     await clearUnlockAttempts(attemptKey)
                                                     console.warn(`[webhook] ⚠️ DM unlock gate capped after ${attempts} unverifiable attempts for @${senderId} / rule ${match.id}`)
                                                     const result = await sendTextDM(
-                                                      user.access_token,
+                                                      user,
                                                       { id: senderId },
                                                       "⚠️ Ainda não consegui confirmar que você segue o perfil. Me chama por aqui se continuar.",
                                                     )
@@ -459,7 +434,7 @@ export async function POST(request: NextRequest) {
                                                     }
                                                   } else {
                                                     console.warn(`[webhook] ⚠️ DM unlock unverifiable (attempt ${attempts}/${UNLOCK_GATE_MAX_ATTEMPTS}) for @${senderId}`)
-                                                    const result = await sendFollowGate(user.access_token, { id: senderId }, content, { username: user.username, ruleId: match.id, subtitle: `Siga @${user.username} para liberar!` }, true)
+                                                    const result = await sendFollowGate(user, { id: senderId }, content, { username: user.username, ruleId: match.id, subtitle: `Siga @${user.username} para liberar!` }, true)
                                                     const conv = await incomingSaved
                                                     if (result?.ok && conv) {
                                                       try {
@@ -485,7 +460,7 @@ export async function POST(request: NextRequest) {
                                                 if (followResult.follows === true) {
                           await clearUnlockAttempts(attemptKey)
                           console.log(`[webhook] ✅ DM follower gate: @${senderId} follows @${user.username} — sending content`)
-                          const result = await sendAutomationResponse(user.access_token, { id: senderId }, content)
+                          const result = await sendAutomationResponse(user, { id: senderId }, content)
                           const conv = await incomingSaved
                           if (result?.ok && conv) {
                             try {
@@ -505,7 +480,7 @@ export async function POST(request: NextRequest) {
                         } else if (followResult.follows === false) {
                           await clearUnlockAttempts(attemptKey)
                           console.log(`[webhook] 🔒 DM follower gate: @${senderId} doesn't follow @${user.username}`)
-                          const result = await sendFollowGate(user.access_token, { id: senderId }, content, { username: user.username, ruleId: match.id, subtitle: `Siga @${user.username} para liberar!` })
+                          const result = await sendFollowGate(user, { id: senderId }, content, { username: user.username, ruleId: match.id, subtitle: `Siga @${user.username} para liberar!` })
                           const conv = await incomingSaved
                           if (result?.ok && conv) {
                             try {
@@ -529,7 +504,7 @@ export async function POST(request: NextRequest) {
                           const isAuthError = followResult.error === 'auth'
                           if (isAuthError) {
                             console.warn(`[webhook] ⚠️ DM follower gate auth failure for @${senderId}; sending gate`)
-                            const result = await sendFollowGate(user.access_token, { id: senderId }, content, { username: user.username, ruleId: match.id, title: "❌ Não deu para confirmar", subtitle: `Siga @${user.username} e tente de novo.` })
+                            const result = await sendFollowGate(user, { id: senderId }, content, { username: user.username, ruleId: match.id, title: "❌ Não deu para confirmar", subtitle: `Siga @${user.username} e tente de novo.` })
                             const conv = await incomingSaved
                             if (result?.ok && conv) {
                               try {
@@ -549,7 +524,7 @@ export async function POST(request: NextRequest) {
                           } else {
                             // Transient failure — fail OPEN on initial trigger
                             console.warn(`[webhook] ⚠️ DM follower gate transient failure for @${senderId}; failing open on initial trigger`)
-                            const result = await sendAutomationResponse(user.access_token, { id: senderId }, content)
+                            const result = await sendAutomationResponse(user, { id: senderId }, content)
                             const conv = await incomingSaved
                             if (result?.ok && conv) {
                               try {
@@ -571,7 +546,7 @@ export async function POST(request: NextRequest) {
                       }
                     } else {
                       // No follower check required
-                      const result = await sendAutomationResponse(user.access_token, { id: senderId }, content)
+                      const result = await sendAutomationResponse(user, { id: senderId }, content)
                       const conv = await incomingSaved
                       if (result?.ok && conv) {
                         try {

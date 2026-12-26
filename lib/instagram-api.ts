@@ -1,4 +1,7 @@
-const GRAPH = "https://graph.instagram.com/v24.0"
+export const GRAPH = "https://graph.facebook.com/v27.0"
+
+/** The token belongs to a system user, so every call names the Instagram account instead of using /me. */
+export type IGAccount = { access_token: string; business_account_id: string }
 
 export interface IGButton {
   type: "web_url" | "postback"
@@ -44,6 +47,10 @@ async function post(path: string, token: string, body: any): Promise<SendResult>
     console.error(`[ig-api] ${path} network error:`, e)
     return { ok: false, error: e }
   }
+}
+
+function postMessage(account: IGAccount, body: any) {
+  return post(`${account.business_account_id}/messages`, account.access_token, body)
 }
 
 export function buildCardAttachment(card: IGCard) {
@@ -97,7 +104,7 @@ export function buildFollowGateCard(params: {
 }
 
 export async function sendTextDM(
-  token: string,
+  account: IGAccount,
   recipient: { id?: string; comment_id?: string },
   text: string,
   quickReplies?: QuickReply[],
@@ -110,19 +117,19 @@ export async function sendTextDM(
       payload: q.payload,
     }))
   }
-  return post("me/messages", token, { recipient, message })
+  return postMessage(account, { recipient, message })
 }
 
 export async function sendCardDM(
-  token: string,
+  account: IGAccount,
   recipient: { id?: string; comment_id?: string },
   card: IGCard,
 ): Promise<SendResult> {
-  return post("me/messages", token, { recipient, message: buildCardAttachment(card) })
+  return postMessage(account, { recipient, message: buildCardAttachment(card) })
 }
 
 export async function sendButtonDM(
-  token: string,
+  account: IGAccount,
   recipient: { id?: string; comment_id?: string },
   text: string,
   buttons: IGButton[],
@@ -146,7 +153,7 @@ export async function sendButtonDM(
     return { ok: false, error: "A button message requires a recipient, text, and at least one valid button" }
   }
 
-  return post("me/messages", token, {
+  return postMessage(account, {
     recipient,
     message: {
       attachment: {
@@ -158,32 +165,32 @@ export async function sendButtonDM(
 }
 
 export async function sendMediaDM(
-  token: string,
+  account: IGAccount,
   recipient: { id?: string; comment_id?: string },
   mediaType: "image" | "video" | "audio",
   url: string,
 ): Promise<SendResult> {
-  return post("me/messages", token, {
+  return postMessage(account, {
     recipient,
     message: { attachment: { type: mediaType, payload: { url } } },
   })
 }
 
 export async function sendSenderAction(
-  token: string,
+  account: IGAccount,
   recipientId: string,
   action: "typing_on" | "typing_off" | "mark_seen",
 ): Promise<SendResult> {
-  return post("me/messages", token, { recipient: { id: recipientId }, sender_action: action })
+  return postMessage(account, { recipient: { id: recipientId }, sender_action: action })
 }
 
 export async function sendMessageReaction(
-  token: string,
+  account: IGAccount,
   recipientId: string,
   messageId: string,
   reaction = "love",
 ): Promise<SendResult> {
-  return post("me/messages", token, {
+  return postMessage(account, {
     recipient: { id: recipientId },
     sender_action: "react",
     payload: { message_id: messageId, reaction },
@@ -202,15 +209,6 @@ export async function fetchProfile(token: string, igUserId: string): Promise<{ u
     return json
   } catch {
     return null
-  }
-}
-
-export async function verifyIdOwnership(token: string, id: string): Promise<boolean> {
-  try {
-    const res = await fetch(`${GRAPH}/${id}?fields=id&access_token=${encodeURIComponent(token)}`, { signal: AbortSignal.timeout(5000) })
-    return res.ok
-  } catch {
-    return false
   }
 }
 

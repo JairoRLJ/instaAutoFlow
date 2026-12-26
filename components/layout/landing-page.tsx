@@ -23,15 +23,15 @@ export function LandingPage() {
   const router = useRouter()
 
   const handleLogin = () => {
-    const url = new URL("https://www.instagram.com/oauth/authorize")
+    const url = new URL("https://www.facebook.com/dialog/oauth")
+    // Permissions live in the login configuration (config_id) of the Meta app, not here.
     url.search = new URLSearchParams({
-      enable_fb_login: "0",
-      force_authentication: "1",
-      client_id: process.env.NEXT_PUBLIC_INSTAGRAM_APP_ID || "",
+      client_id: process.env.NEXT_PUBLIC_META_APP_ID || "",
+      config_id: process.env.NEXT_PUBLIC_META_CONFIG_ID || "",
       redirect_uri: process.env.NEXT_PUBLIC_INSTAGRAM_REDIRECT_URI || "",
       response_type: "code",
+      prompt: "login",
       state: startOAuthState(),
-      scope: "instagram_business_basic,instagram_business_manage_messages,instagram_business_manage_comments",
     }).toString()
     window.location.href = url.href
   }

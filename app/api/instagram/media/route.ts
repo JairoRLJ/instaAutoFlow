@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getSupabaseServerClient } from "@/lib/supabase-server"
+import { GRAPH } from "@/lib/instagram-api"
 import { getInstagramSession } from "@/lib/instagram-session"
 
 export async function GET(request: NextRequest) {
@@ -12,7 +13,7 @@ export async function GET(request: NextRequest) {
 
     const { data: user, error: userError } = await supabase
       .from("users")
-      .select("access_token")
+      .select("access_token,business_account_id:business_account_id::text")
       .eq("id", userId)
       .single()
 
@@ -20,7 +21,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Instagram not connected" }, { status: 401 })
     }
 
-    const url = new URL("https://graph.instagram.com/me/media")
+    const url = new URL(`${GRAPH}/${user.business_account_id}/media`)
     url.searchParams.set("fields", "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp")
     url.searchParams.set("limit", "24")
     const res = await fetch(url, {

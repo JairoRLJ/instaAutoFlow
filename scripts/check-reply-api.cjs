@@ -18,9 +18,9 @@ async function main() {
     assert.equal(JSON.parse(options.body).message.text, 'hello')
     return { ok: true, json: async () => ({ message_id: 'test' }) }
   }
-  assert.deepEqual(await ig.sendTextDM('fake', { id: '123' }, 'hello'), { ok: true, id: 'test' })
+  assert.deepEqual(await ig.sendTextDM({ access_token: 'fake', business_account_id: '1' }, { id: '123' }, 'hello'), { ok: true, id: 'test' })
   global.fetch = async () => ({ ok: false, status: 503, json: async () => ({}) })
-  assert.equal((await ig.sendTextDM('fake', { id: '123' }, 'hello')).ok, false)
+  assert.equal((await ig.sendTextDM({ access_token: 'fake', business_account_id: '1' }, { id: '123' }, 'hello')).ok, false)
   const ai = load('lib/ai-reply.ts')
   global.fetch = async (_, options) => {
     assert.ok(options.signal instanceof AbortSignal)
@@ -28,7 +28,7 @@ async function main() {
   }
   assert.equal(await ai.generateAIReply('hello', '', [], 'fake'), 'reply')
   global.fetch = async () => { throw new DOMException('Timed out', 'TimeoutError') }
-  assert.equal((await ig.sendTextDM('fake', { id: '123' }, 'hello')).ok, false)
+  assert.equal((await ig.sendTextDM({ access_token: 'fake', business_account_id: '1' }, { id: '123' }, 'hello')).ok, false)
   assert.equal(await ai.generateAIReply('hello', '', [], 'fake'), null)
   console.log('PASS: send success, HTTP failure, timeout handling, AI reply and timeout signals')
 }

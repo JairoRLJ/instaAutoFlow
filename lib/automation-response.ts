@@ -1,8 +1,8 @@
-import { buildFollowGateCard, sendButtonDM, sendCardDM, sendMediaDM, sendSenderAction, sendTextDM, sleep } from "./instagram-api"
+import { GRAPH, type IGAccount, buildFollowGateCard, sendButtonDM, sendCardDM, sendMediaDM, sendSenderAction, sendTextDM, sleep } from "./instagram-api"
 import type { ResponseContent } from "./types"
 
 export async function sendFollowGate(
-  token: string,
+  account: IGAccount,
   recipient: { id?: string; comment_id?: string },
   content: ResponseContent,
   params: Parameters<typeof buildFollowGateCard>[0],
@@ -19,12 +19,12 @@ export async function sendFollowGate(
     showLink: content.gate_show_follow_link,
   })
   if (text) {
-    const result = await sendButtonDM(token, recipient, text, card.buttons)
+    const result = await sendButtonDM(account, recipient, text, card.buttons)
     // A rejected template can fall back to the generic card without resending an accepted DM.
     if (result.ok || result.error?.code !== 100) return result
     card.subtitle = text.slice(0, 80)
   }
-  return sendCardDM(token, recipient, card)
+  return sendCardDM(account, recipient, card)
 }
 
 // ============================================================
@@ -32,7 +32,7 @@ export async function sendFollowGate(
 // replies, typing indicators, and human-like delays.
 // ============================================================
 export async function sendAutomationResponse(
-  token: string,
+  account: IGAccount,
   recipient: { id?: string; comment_id?: string },
   content: any,
   opts: { skipTyping?: boolean; skipDelay?: boolean } = {},
@@ -40,7 +40,7 @@ export async function sendAutomationResponse(
   const delaySeconds = Number(content.delay_seconds) || 0
   const useTyping = content.typing_indicator === true && recipient.id && !opts.skipTyping
 
-  if (useTyping) await sendSenderAction(token, recipient.id!, "typing_on")
+  if (useTyping) await sendSenderAction(account, recipient.id!, "typing_on")
   if (delaySeconds > 0 && !opts.skipDelay) await sleep(delaySeconds * 1000)
 
   const quickReplies = Array.isArray(content.quick_replies)
@@ -51,30 +51,30 @@ export async function sendAutomationResponse(
 
   let result
   if (content.media?.url) {
-    result = await sendMediaDM(token, recipient, content.media.type || "image", content.media.url)
+    result = await sendMediaDM(account, recipient, content.media.type || "image", content.media.url)
     if (result.ok && content.message && recipient.id) {
-      result = await sendTextDM(token, recipient, content.message, quickReplies)
+      result = await sendTextDM(account, recipient, content.message, quickReplies)
     }
   } else if (typeof content.text_buttons?.text === "string") {
     const { text, buttons } = content.text_buttons
     result = Array.isArray(buttons) && buttons.length
-      ? await sendButtonDM(token, recipient, text, buttons)
-      : await sendTextDM(token, recipient, text)
+      ? await sendButtonDM(account, recipient, text, buttons)
+      : await sendTextDM(account, recipient, text)
   } else if (content.card) {
-    result = await sendCardDM(token, recipient, content.card)
+    result = await sendCardDM(account, recipient, content.card)
   } else if (content.message) {
-    result = await sendTextDM(token, recipient, content.message, quickReplies)
+    result = await sendTextDM(account, recipient, content.message, quickReplies)
   } else {
     result = { ok: false, error: "empty content" }
   }
 
-  if (useTyping) await sendSenderAction(token, recipient.id!, "typing_off")
+  if (useTyping) await sendSenderAction(account, recipient.id!, "typing_off")
   return result
 }
 
 // ============================================================
 // Instagram API Helper: Verifies actual follow status
-// API: GET https://graph.instagram.com/v21.0/{recipientId}?fields=is_user_follow_business
+// API: GET {GRAPH}/{recipientId}?fields=is_user_follow_business
 // Returns:
 //   { follows: true, error: undefined }  → confirmed following
 //   { follows: false, error: undefined } → confirmed NOT following
@@ -83,7 +83,7 @@ export async function sendAutomationResponse(
 // ============================================================
 export async function verifyFollowStatus(igScopedId: string, pageAccessToken: string): Promise<{ follows: boolean | null; error?: 'auth' | 'transient' }> {
   try {
-    const url = new URL(`https://graph.instagram.com/v21.0/${encodeURIComponent(igScopedId)}`)
+    const url = new URL(`${GRAPH}/${encodeURIComponent(igScopedId)}`)
     url.searchParams.set("fields", "is_user_follow_business")
     const response = await fetch(url, {
       headers: { Authorization: `Bearer ${pageAccessToken}` },

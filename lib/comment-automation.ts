@@ -2,11 +2,11 @@ import { createHash } from "node:crypto"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { parseContent } from "./automation-matching"
 import { sendAutomationResponse, sendFollowGate, verifyFollowStatus } from "./automation-response"
-import { replyToComment, type SendResult } from "./instagram-api"
+import { replyToComment, type IGAccount, type SendResult } from "./instagram-api"
 import { personalize, withTrackedLinks } from "./tracked-links"
 import type { Automation } from "./types"
 
-export type CommentOwner = { id: string; business_account_id?: string; page_id?: string; username: string; access_token: string }
+export type CommentOwner = IGAccount & { id: string; page_id?: string; username: string }
 export type InstagramComment = { id: string; text: string; timestamp?: string; username?: string; from?: { id?: string; username?: string }; hidden?: boolean }
 export const COMMENT_OWNER_FIELDS = "id:id::text,business_account_id:business_account_id::text,page_id,username,access_token"
 type ReplyAction = "private" | "public"
@@ -90,10 +90,10 @@ export async function deliverCommentAutomation(
       if (content.check_follow === true) {
         const follow = comment.from?.id && await verifyFollowStatus(comment.from.id, owner.access_token)
         if (!follow || follow.follows === false || follow.error === "auth") {
-          return sendFollowGate(owner.access_token, recipient, content, { username: owner.username, ruleId: rule.id })
+          return sendFollowGate(owner, recipient, content, { username: owner.username, ruleId: rule.id })
         }
       }
-      return sendAutomationResponse(owner.access_token, recipient, content, { skipTyping: true, skipDelay: options.recovering })
+      return sendAutomationResponse(owner, recipient, content, { skipTyping: true, skipDelay: options.recovering })
     })
   }
   if (!options.privateOnly && replyMode !== "dm_only" && (replyMode === "public_only" || result.private === "sent")) {

@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getSupabaseServerClient } from "@/lib/supabase-server"
+import { GRAPH } from "@/lib/instagram-api"
 import { getInstagramSession } from "@/lib/instagram-session"
 
 export async function GET(request: NextRequest) {
@@ -60,9 +61,9 @@ export async function POST(request: NextRequest) {
         if (insertError) throw insertError
 
         // 2. Sync to Instagram
-        const { data: user } = await supabase.from("users").select("access_token, page_id").eq("id", userId).single()
+        const { data: user } = await supabase.from("users").select("access_token,business_account_id:business_account_id::text").eq("id", userId).single()
 
-        if (user && user.access_token && user.page_id) {
+        if (user && user.access_token && user.business_account_id) {
             // Construct IG Payload
             const ice_breakers = inserted.map((ib: any) => ({
                 question: ib.question,
@@ -70,12 +71,12 @@ export async function POST(request: NextRequest) {
             }))
 
             const response = await fetch(
-                `https://graph.instagram.com/v21.0/me/messenger_profile?access_token=${user.access_token}`,
+                `${GRAPH}/${user.business_account_id}/messenger_profile?access_token=${user.access_token}`,
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
-                        ice_breakers: ice_breakers,
+                        ice_breakers: ice_breakers.length ? [{ call_to_actions: ice_breakers }] : [],
                         platform: "instagram" // Important
                     })
                 }

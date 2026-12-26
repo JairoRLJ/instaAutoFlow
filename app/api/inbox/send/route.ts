@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getSupabaseServerClient } from "@/lib/supabase-server"
+import { GRAPH } from "@/lib/instagram-api"
 import { getInstagramSession } from "@/lib/instagram-session"
 
 export async function POST(request: NextRequest) {
@@ -18,7 +19,7 @@ export async function POST(request: NextRequest) {
         // 1. Get User Access Token
         const { data: user, error: userError } = await supabase
             .from("users")
-            .select("access_token, username, business_account_id")
+            .select("access_token,username,business_account_id:business_account_id::text")
             .eq("id", userId)
             .single()
 
@@ -37,7 +38,7 @@ export async function POST(request: NextRequest) {
 
         // 3. Send to Instagram
         const res = await fetch(
-            `https://graph.instagram.com/v24.0/me/messages?access_token=${user.access_token}`,
+            `${GRAPH}/${user.business_account_id}/messages?access_token=${user.access_token}`,
             {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },

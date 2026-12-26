@@ -2,15 +2,19 @@
 
 import { useEffect, useState } from "react"
 import { Save, Loader2, Check } from "lucide-react"
+import { toast } from "sonner"
+import { AssistantSettings } from "@/components/dashboard/AssistantSettings"
+import { DeleteAccount } from "@/components/dashboard/DeleteAccount"
+import { PageHeader } from "@/components/dashboard/page-header"
 import { useInstagramSession } from "@/hooks/use-instagram-session"
 
 const fields = [
-    ["business_name", "Business name", "What should customers call your business?"],
-    ["business_description", "What you do", "Describe your business and main offer."],
-    ["services", "Services and prices", "List services, products, prices, and key details."],
-    ["hours_location", "Hours and location", "Add opening hours, location, delivery, or service area."],
-    ["policies", "Policies", "Add booking, refund, cancellation, and payment policies."],
-    ["faq", "Frequently asked questions", "Add common customer questions and approved answers."],
+    ["business_name", "Nome", "Como as pessoas chamam seu perfil ou negócio?"],
+    ["business_description", "O que você faz", "Descreva seu conteúdo ou negócio e a oferta principal."],
+    ["services", "Produtos e preços", "Liste produtos, serviços, valores e detalhes importantes."],
+    ["hours_location", "Horário e local", "Horário de atendimento, endereço, entrega ou região."],
+    ["policies", "Regras", "Agendamento, troca, cancelamento e pagamento."],
+    ["faq", "Perguntas frequentes", "Dúvidas comuns e as respostas que a IA pode dar."],
 ] as const
 
 export default function SettingsPage() {
@@ -41,31 +45,29 @@ export default function SettingsPage() {
         if (res.ok) {
             setSaved(true)
             setTimeout(() => setSaved(false), 2000)
-        }
+        } else toast.error("Não foi possível salvar. Tente novamente.")
         setSaving(false)
     }
 
     if (sessionLoading || loading) return <div className="flex min-h-[50vh] items-center justify-center"><Loader2 className="animate-spin text-muted-foreground" /></div>
 
     return (
-        <div className="mx-auto max-w-4xl px-5 py-7 sm:px-8 lg:px-10">
-            <div className="border-b border-border pb-7">
-                <p className="text-sm text-muted-foreground">Workspace settings</p>
-                <h1 className="mt-1 text-3xl font-semibold tracking-[-0.03em] text-foreground">Preferences</h1>
-                <p className="mt-2 text-sm text-muted-foreground">Give your assistant accurate business information for better replies.</p>
-            </div>
-            <div className="mt-7 space-y-5 rounded-xl border border-border bg-card p-6">
+        <div className="mx-auto max-w-4xl space-y-7 px-5 py-9 sm:px-10">
+            <PageHeader eyebrow="Ajustes" title="Ensine a IA" highlight="sobre você." description="A IA usa estas informações quando nenhuma palavra-chave combina com a mensagem." />
+            <div className="glass space-y-5 p-6">
                 {fields.map(([key, label, placeholder]) => (
                     <label key={key} className="block space-y-2">
                         <span className="text-sm font-medium text-foreground">{label}</span>
-                        <textarea value={knowledge[key] ?? ""} onChange={(event) => update(key, event.target.value)} placeholder={placeholder} rows={key === "business_name" ? 2 : 4} className="w-full rounded-lg border border-border bg-background px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring" />
+                        <textarea value={knowledge[key] ?? ""} onChange={(event) => update(key, event.target.value)} placeholder={placeholder} rows={key === "business_name" ? 2 : 4} className="w-full rounded-lg border border-border bg-black/25 px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring" />
                     </label>
                 ))}
             </div>
-            <button onClick={save} disabled={saving} className="mt-6 inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-60">
+            <button onClick={save} disabled={saving} className="cta disabled:opacity-60">
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : saved ? <Check className="w-4 h-4" /> : <Save className="w-4 h-4" />}
-                {saved ? "Saved" : "Save business knowledge"}
+                {saved ? "Salvo" : "Salvar contexto da IA"}
             </button>
+            {userId && <AssistantSettings userId={userId} />}
+            <DeleteAccount />
         </div>
     )
 }

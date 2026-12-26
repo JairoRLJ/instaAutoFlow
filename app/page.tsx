@@ -1,25 +1,24 @@
 "use client"
 
-import { useEffect } from "react"
-import { useSearchParams, useRouter } from "next/navigation"
+import { Suspense, useEffect } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
+import { toast } from "sonner"
 import { LandingPage } from "@/components/layout/landing-page"
-import { Loader2 } from "lucide-react"
 
-export default function Home() {
+function RedirectWhenConnected() {
   const router = useRouter()
   const searchParams = useSearchParams()
 
   useEffect(() => {
-    // Check if we have an active session or a callback code
     const code = searchParams.get("code")
-    const savedId = localStorage.getItem("ig_user_id")
-
-    if (code || savedId) {
-      // If code exists, Redirect to dashboard to handle the handshake (via the new hook)
-      // If local session exists, also redirect
-      router.replace("/dashboard?code=" + (code || ""))
-    }
+    if (code) router.replace(`/dashboard?code=${encodeURIComponent(code)}`)
+    else if (searchParams.get("error")) toast.error("O acesso ao Instagram foi cancelado ou recusado.")
+    else if (localStorage.getItem("ig_user_id")) router.replace("/dashboard")
   }, [searchParams, router])
 
-  return <LandingPage />
+  return null
+}
+
+export default function Home() {
+  return <><Suspense><RedirectWhenConnected /></Suspense><LandingPage /></>
 }

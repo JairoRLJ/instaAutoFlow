@@ -4,7 +4,7 @@ import { getInstagramSession } from "@/lib/instagram-session"
 import { parseAutomationPosts } from "@/lib/automation-posts"
 
 function unauthorized() {
-  return NextResponse.json({ error: "Sign in to Instagram again to manage automations." }, { status: 401 })
+  return NextResponse.json({ error: "Entre novamente com o Instagram para gerenciar as automações." }, { status: 401 })
 }
 
 function readJson(request: NextRequest) {
@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
     if (userId !== owner) return unauthorized()
 
     if (!userId || !name || !trigger_value || !content || !trigger_source) {
-      return NextResponse.json({ error: "Missing fields" }, { status: 400 })
+      return NextResponse.json({ error: "Preencha todos os campos." }, { status: 400 })
     }
 
     // Validate trigger_source
@@ -88,7 +88,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(data)
   } catch (error) {
     console.error("[v0] Automations POST error:", error)
-    return NextResponse.json({ error: "Failed to create" }, { status: 500 })
+    return NextResponse.json({ error: "Não foi possível criar a automação." }, { status: 500 })
   }
 }
 
@@ -104,7 +104,7 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ success: true })
   } catch (error) {
     console.error("[v0] Automations DELETE error:", error)
-    return NextResponse.json({ error: "Failed to delete" }, { status: 500 })
+    return NextResponse.json({ error: "Não foi possível excluir a automação." }, { status: 500 })
   }
 }
 
@@ -117,7 +117,7 @@ export async function PUT(request: NextRequest) {
     const { id, name, trigger_source, trigger_type, trigger_value, content, specific_media_id } = body
 
     if (!id || !name || !trigger_value || !content) {
-      return NextResponse.json({ error: "Missing fields" }, { status: 400 })
+      return NextResponse.json({ error: "Preencha todos os campos." }, { status: 400 })
     }
 
     // Validate trigger_source if provided
@@ -159,7 +159,7 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json(data)
   } catch (error) {
     console.error("[v0] Automations PUT error:", error)
-    return NextResponse.json({ error: "Failed to update" }, { status: 500 })
+    return NextResponse.json({ error: "Não foi possível atualizar a automação." }, { status: 500 })
   }
 }
 
@@ -186,7 +186,7 @@ export async function PATCH(request: NextRequest) {
       const { id: _id, created_at, updated_at, ...rest } = original
       const { data, error } = await supabase
         .from("automations")
-        .insert({ ...rest, name: `${original.name} (copy)`, is_active: false })
+        .insert({ ...rest, name: `${original.name} (cópia)`, is_active: false })
         .select()
         .single()
       if (error) throw error
@@ -209,6 +209,6 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json(data)
   } catch (error) {
     console.error("[v0] Automations PATCH error:", error)
-    return NextResponse.json({ error: "Failed to update" }, { status: 500 })
+    return NextResponse.json({ error: "Não foi possível atualizar a automação." }, { status: 500 })
   }
 }

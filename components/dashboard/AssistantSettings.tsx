@@ -1,157 +1,68 @@
 "use client"
+
 import { useEffect, useState } from "react"
-import { Brain, Loader2 } from "lucide-react"
+import { toast } from "sonner"
+
+const input = "mt-2 w-full rounded-lg border border-border bg-black/25 px-4 py-2.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+
 export function AssistantSettings({ userId }: { userId: string }) {
-    const [aiEnabled, setAiEnabled] = useState(false)
-    const [aiLoading, setAiLoading] = useState(true)
-    const [aiToggling, setAiToggling] = useState(false)
-    const [showAiContext, setShowAiContext] = useState(false)
-    const [aiContext, setAiContext] = useState("")
-    const [aiContextSaving, setAiContextSaving] = useState(false)
-    const [aiContextSaved, setAiContextSaved] = useState(false)
-    const [groqApiKey, setGroqApiKey] = useState("")
-    const [hasApiKey, setHasApiKey] = useState(false)
-    const [showApiKey, setShowApiKey] = useState(false)
-    const [aiBaseUrl, setAiBaseUrl] = useState("")
-    const [aiModel, setAiModel] = useState("")
+  const [enabled, setEnabled] = useState(false)
+  const [hasKey, setHasKey] = useState(false)
+  const [key, setKey] = useState("")
+  const [baseUrl, setBaseUrl] = useState("")
+  const [model, setModel] = useState("")
+  const [busy, setBusy] = useState(true)
 
-    useEffect(() => {
-        if (!userId) return
-        fetch(`/api/groq/auto-reply?userId=${userId}`)
-            .then(res => res.json())
-            .then(data => {
-                setAiEnabled(data.enabled ?? false)
-                setAiContext(data.ai_context ?? "")
-                setHasApiKey(data.has_api_key ?? false)
-                setAiBaseUrl(data.ai_base_url ?? "")
-                setAiModel(data.ai_model ?? "")
-            })
-            .catch(() => {})
-            .finally(() => setAiLoading(false))
-    }, [userId])
+  useEffect(() => {
+    fetch("/api/groq/auto-reply")
+      .then((res) => res.ok ? res.json() : Promise.reject(res.status))
+      .then((data) => {
+        setEnabled(data.enabled)
+        setHasKey(data.has_api_key)
+        setBaseUrl(data.ai_base_url)
+        setModel(data.ai_model)
+        setBusy(false)
+      })
+      .catch(() => toast.error("Não foi possível carregar os ajustes da IA."))
+  }, [userId])
 
-    const handleSaveAiContext = async () => {
-        if (aiContextSaving) return
-        setAiContextSaving(true)
-        try {
-            await fetch("/api/groq/auto-reply", {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    userId,
-                    enabled: aiEnabled,
-                    ai_context: aiContext,
-                    ai_base_url: aiBaseUrl,
-                    ai_model: aiModel,
-                    ...(groqApiKey !== "" ? { groq_api_key: groqApiKey } : {}),
-                }),
-            })
-            if (groqApiKey) { setHasApiKey(true); setGroqApiKey(""); setShowApiKey(false) }
-            setAiContextSaved(true)
-            setTimeout(() => setAiContextSaved(false), 2000)
-        } catch {}
-        setAiContextSaving(false)
+  async function save(event: React.FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    const res = await fetch("/api/groq/auto-reply", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled, ai_base_url: baseUrl.trim(), ai_model: model.trim(), ...(key ? { groq_api_key: key.trim() } : {}) }),
+    }).catch(() => null)
+    if (res?.ok) {
+      if (key) { setHasKey(true); setKey("") }
+      toast.success("Ajustes da IA salvos")
+    } else {
+      toast.error((await res?.json().catch(() => null))?.error || "Não foi possível salvar.")
     }
+    setBusy(false)
+  }
 
-    const handleToggleAI = async () => {
-        if (aiToggling) return
-        setAiToggling(true)
-        const newState = !aiEnabled
-        try {
-            const res = await fetch("/api/groq/auto-reply", {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ userId, enabled: newState }),
-            })
-            if (res.ok) setAiEnabled(newState)
-        } catch {}
-        setAiToggling(false)
-    }
-
-
-return <details className="mt-6 border-t border-border pt-4"><summary className="cursor-pointer text-xs text-muted-foreground">AI assistant settings</summary><div className="mt-4 flex items-center gap-3"><button type="button" disabled={aiLoading || aiToggling} onClick={handleToggleAI} className="rounded-lg border border-border bg-card px-3 py-2 text-xs">{aiLoading ? "Loading…" : aiToggling ? "Saving…" : aiEnabled ? "AI enabled · Turn off" : "AI disabled · Turn on"}</button><button type="button" onClick={() => setShowAiContext(!showAiContext)} className="text-xs underline">Configure assistant</button></div>{showAiContext && (
-                    <div className="rounded-xl border border-border bg-card p-5 animate-in fade-in slide-in-from-top-2 duration-200 space-y-4">
-                        <div className="flex items-center gap-2">
-                            <Brain className="w-4 h-4" />
-                            <span className="text-sm font-semibold">AI assistant settings</span>
-                        </div>
-
-                        {/* API Key */}
-                        <div className="space-y-1.5">
-                            <div className="flex items-center justify-between">
-                                <label className="text-xs text-neutral-400 font-medium">API Key</label>
-                                {hasApiKey && !showApiKey && (
-                                    <span className="text-[10px] text-emerald-500 font-mono">● key saved</span>
-                                )}
-                            </div>
-                            {showApiKey || !hasApiKey ? (
-                                <div className="flex gap-2">
-                                    <input
-                                        type="password"
-                                        value={groqApiKey}
-                                        onChange={e => setGroqApiKey(e.target.value)}
-                                        placeholder={hasApiKey ? "Enter new key to replace…" : "sk_… or gsk_…"}
-                                        className="flex-1 bg-background border border-border rounded-lg px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring font-mono"
-                                    />
-                                    {hasApiKey && (
-                                        <button onClick={() => setShowApiKey(false)} className="px-3 py-2.5 rounded-xl border border-white/10 text-neutral-500 text-xs hover:text-white transition-colors">Cancel</button>
-                                    )}
-                                </div>
-                            ) : (
-                                <button
-                                    onClick={() => setShowApiKey(true)}
-                                    className="w-full text-left px-4 py-2.5 rounded-xl border border-white/10 text-neutral-500 text-sm hover:border-white/20 hover:text-white transition-colors"
-                                >
-                                    •••••••••••••••••••• <span className="text-xs ml-2 text-neutral-600">click to replace</span>
-                                </button>
-                            )}
-                        </div>
-
-                        {/* API Base URL */}
-                        <div className="space-y-1.5">
-                            <label className="text-xs text-neutral-400 font-medium">API Base URL <span className="text-neutral-600 font-normal">(optional)</span></label>
-                            <input
-                                type="text"
-                                value={aiBaseUrl}
-                                onChange={e => setAiBaseUrl(e.target.value)}
-                                placeholder="https://api.groq.com/v1  (default) or your own endpoint"
-                                className="w-full bg-background border border-border rounded-lg px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring font-mono"
-                            />
-                            <p className="text-[11px] text-neutral-600">Any OpenAI-compatible endpoint works — Groq, OpenAI, Together, your own proxy.</p>
-                        </div>
-
-                        {/* Model */}
-                        <div className="space-y-1.5">
-                            <label className="text-xs text-neutral-400 font-medium">Model <span className="text-neutral-600 font-normal">(optional)</span></label>
-                            <input
-                                type="text"
-                                value={aiModel}
-                                onChange={e => setAiModel(e.target.value)}
-                                placeholder="llama-3.1-8b-instant  (Groq default)"
-                                className="w-full bg-background border border-border rounded-lg px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring font-mono"
-                            />
-                        </div>
-
-                        {/* AI Personality Context */}
-                        <div className="space-y-1.5">
-                            <label className="text-xs text-neutral-400 font-medium">AI Personality Context</label>
-                            <p className="text-[11px] text-neutral-600">Tell AI about your account — niche, products, tone, what to say/avoid.</p>
-                            <textarea
-                                value={aiContext}
-                                onChange={e => setAiContext(e.target.value)}
-                                placeholder={`e.g. This is a fitness coaching account. I sell online training programs (₹2999/mo). My tone is motivating but chill. If someone asks about pricing, tell them to DM for a free consultation. Never promise specific results.`}
-                                rows={4}
-                                className="w-full bg-background border border-border rounded-lg px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground resize-none focus:outline-none focus:ring-2 focus:ring-ring"
-                            />
-                        </div>
-
-                        <button
-                            onClick={handleSaveAiContext}
-                            disabled={aiContextSaving}
-                            className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-medium disabled:opacity-50"
-                        >
-                            {aiContextSaving ? 'Saving...' : aiContextSaved ? 'Saved ✓' : 'Save'}
-                        </button>
-                    </div>
-                )}</details>
+  return (
+    <form onSubmit={save} className="glass p-6">
+      <fieldset disabled={busy} className="space-y-5">
+        <h2 className="text-lg font-bold">Conexão da IA</h2>
+        <label className="flex items-center gap-3 text-sm">
+          <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} className="size-4 accent-[#d62976]" />
+          Responder directs com IA quando nenhuma automação combinar
+        </label>
+        <label className="block text-sm">Chave da API {hasKey && <span className="text-success">(salva)</span>}
+          <input type="password" autoComplete="off" value={key} onChange={(event) => setKey(event.target.value)} placeholder={hasKey ? "Digite outra para substituir" : "Opcional se o servidor já tiver GROQ_API_KEY"} className={input} />
+        </label>
+        <label className="block text-sm">URL da API (opcional)
+          <input type="url" value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder="https://api.groq.com/openai/v1" className={input} />
+          <span className="mt-1 block text-xs text-muted-foreground">Aceita qualquer serviço compatível com a OpenAI. Com URL própria, informe também a sua chave.</span>
+        </label>
+        <label className="block text-sm">Modelo (opcional)
+          <input value={model} onChange={(event) => setModel(event.target.value)} placeholder="llama-3.1-8b-instant" className={input} />
+        </label>
+        <button className="cta disabled:opacity-60">Salvar conexão</button>
+      </fieldset>
+    </form>
+  )
 }

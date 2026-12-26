@@ -26,7 +26,7 @@ export function PastComments({ ruleId, posts }: { ruleId: string; posts: string[
         if (!controller.signal.aborted) setComments(data.comments)
       })
       .catch((error) => {
-        if (!controller.signal.aborted) setError(error.message || "Could not load comments.")
+        if (!controller.signal.aborted) setError(error.message || "Não foi possível carregar os comentários.")
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false)
@@ -47,9 +47,9 @@ export function PastComments({ ruleId, posts }: { ruleId: string; posts: string[
         setComments((current) => current.filter((comment) => comment.id !== commentId))
       }
       if (!response.ok) throw new Error(data.error)
-      toast.success("Private reply sent")
+      toast.success("Direct enviado")
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not send the private reply.")
+      toast.error(error instanceof Error ? error.message : "Não foi possível enviar o direct.")
     } finally {
       setSending(null)
     }
@@ -59,7 +59,7 @@ export function PastComments({ ruleId, posts }: { ruleId: string; posts: string[
     <div className="space-y-3 rounded-lg border border-border bg-background p-3 text-sm">
       {posts.length > 1 && (
         <label className="flex flex-wrap items-center gap-2 text-xs">
-          Post or reel
+          Post ou Reel
           <select value={postId} onChange={(event) => {
             setLoading(true)
             setPostId(event.target.value)
@@ -69,21 +69,21 @@ export function PastComments({ ruleId, posts }: { ruleId: string; posts: string[
           </select>
         </label>
       )}
-      {loading ? <p role="status" className="text-muted-foreground">Checking comments…</p> : error ? (
+      {loading ? <p role="status" className="text-muted-foreground">Buscando comentários…</p> : error ? (
         <div className="flex flex-wrap items-center gap-2">
           <p role="alert" className="text-muted-foreground">{error}</p>
-          <Button type="button" variant="outline" size="sm" onClick={() => setReload((count) => count + 1)}>Retry</Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => setReload((count) => count + 1)}>Tentar de novo</Button>
         </div>
-      ) : comments.length === 0 ? <p className="text-muted-foreground">No eligible comments from the last seven days.</p> : (
+      ) : comments.length === 0 ? <p className="text-muted-foreground">Nenhum comentário pendente nos últimos sete dias.</p> : (
         <ul className="max-h-72 divide-y overflow-y-auto">
           {comments.map((comment) => (
             <li key={comment.id} className="flex items-start justify-between gap-3 py-2">
               <div className="min-w-0 break-words">
-                <p className="text-xs text-muted-foreground">{comment.username ? `@${comment.username}` : "Instagram commenter"} · {new Date(comment.timestamp).toLocaleDateString()}</p>
+                <p className="text-xs text-muted-foreground">{comment.username ? `@${comment.username}` : "Usuário do Instagram"} · {new Date(comment.timestamp).toLocaleDateString("pt-BR")}</p>
                 <p>{comment.text}</p>
               </div>
               <Button type="button" size="sm" variant="outline" disabled={sending !== null} onClick={() => void send(comment.id)}>
-                {sending === comment.id ? "Sending…" : "Send private reply"}
+                {sending === comment.id ? "Enviando…" : "Enviar direct"}
               </Button>
             </li>
           ))}

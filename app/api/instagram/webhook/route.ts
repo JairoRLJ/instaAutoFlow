@@ -14,6 +14,7 @@ import { generateAIReply } from "@/lib/ai-reply"
 import { bumpUnlockAttempt, clearUnlockAttempts, unlockKey } from "@/lib/unlock-tracking"
 import { keywordMatches, matchCommentAutomation, matchStoryAutomation, parseContent } from "@/lib/automation-matching"
 import { COMMENT_OWNER_FIELDS, deliverCommentAutomation, isOwnComment } from "@/lib/comment-automation"
+import { personalize, withTrackedLinks } from "@/lib/tracked-links"
 import { sendAutomationResponse, sendFollowGate, verifyFollowStatus } from "@/lib/automation-response"
 
 const WEBHOOK_VERIFY_TOKEN = process.env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN
@@ -50,6 +51,13 @@ export async function GET(request: NextRequest) {
     return new NextResponse(challenge, { status: 200 })
   }
   return NextResponse.json({ error: "Invalid token" }, { status: 403 })
+}
+
+async function prepareContent(rule: { id?: string; response_content: unknown }, senderId: string, token: string) {
+  const content = withTrackedLinks(parseContent(rule.response_content), rule.id)
+  // Only look the name up when the reply uses it: the lookup delays the DM.
+  const usesName = /\{usuario\}/i.test(JSON.stringify(content))
+  return personalize(content, usesName ? (await fetchProfile(token, senderId))?.username : undefined)
 }
 
 function responsePreviewText(content: any): string {
@@ -156,14 +164,15 @@ export async function POST(request: NextRequest) {
         .eq("is_active", true)
         .order("created_at", { ascending: false })
 
-      if (!automations?.length) continue
+      // Without rules, the inbox, AI replies and conversation starters still have to work.
+      const rules = automations || []
 
       for (const change of entry.changes || []) {
         const value = change.value
         if (change.field !== "comments" || !value?.text || !value.id || !value.media?.id) continue
         const comment = { id: String(value.id), text: value.text, from: value.from }
         if (value.from?.id === webhookId || isOwnComment(user, comment)) continue
-        const match = matchCommentAutomation(automations, String(value.media.id), comment.text)
+        const match = matchCommentAutomation(rules, String(value.media.id), comment.text)
         if (!match || (value.parent_id && parseContent(match.response_content).include_replies !== true)) continue
 
         try {
@@ -177,11 +186,11 @@ export async function POST(request: NextRequest) {
       for (const event of messaging) {
         const senderId = event.sender.id
         if ([event.recipient.id, webhookId, user.business_account_id, user.page_id].includes(senderId)) continue
-        const match = matchStoryAutomation(automations, event)
+        const match = matchStoryAutomation(rules, event)
         if (!match) continue
         handledStoryEvents.add(event)
 
-        const content = parseContent(match.response_content)
+        const content = await prepareContent(match, senderId, user.access_token)
         const recipient = { id: senderId }
         if (content.check_follow === true) {
           const follow = await verifyFollowStatus(senderId, user.access_token)
@@ -277,7 +286,7 @@ export async function POST(request: NextRequest) {
           try {
           // ---------- Match automation ----------
                     if (handledStoryEvents.has(event)) continue
-                    const dmAutomations = automations.filter((a: any) => a.trigger_source === "dm" || !a.trigger_source)
+                    const dmAutomations = rules.filter((a: any) => a.trigger_source === "dm" || !a.trigger_source)
                     let match = null
 
                     const isUnlockEvent = triggerType === "postback" && triggerValue.startsWith("UNLOCK_CONTENT_")
@@ -285,7 +294,7 @@ export async function POST(request: NextRequest) {
                     if (triggerType === "postback") {
                       if (isUnlockEvent) {
                         const ruleId = triggerValue.replace("UNLOCK_CONTENT_", "")
-                        match = automations.find((a) => a.id === ruleId)
+                        match = rules.find((a) => a.id === ruleId)
                       } else if (triggerValue.startsWith("ICE_BREAKER_")) {
                         const iceBreakerId = triggerValue.replace("ICE_BREAKER_", "")
                         const { data: ib } = await supabase
@@ -298,7 +307,7 @@ export async function POST(request: NextRequest) {
                           match = { name: "Ice Breaker: " + ib.question, response_content: { message: ib.response } }
                         }
                       } else {
-                        match = automations.find((a) => a.trigger_type === "postback" && a.trigger_value === triggerValue)
+                        match = rules.find((a) => a.trigger_type === "postback" && a.trigger_value === triggerValue)
                         // Quick reply payloads can also match keyword rules
                         if (!match) {
                           match = dmAutomations.find(
@@ -364,7 +373,7 @@ export async function POST(request: NextRequest) {
                     if (!match) continue
 
                     console.log(`[webhook] ✅ DM match: "${match.name}"`)
-                    const content = parseContent(match.response_content)
+                    const content = await prepareContent(match, senderId, user.access_token)
 
                     // Mark message as seen for human-like flow
                     if (content.mark_seen !== false) {
@@ -404,7 +413,7 @@ export async function POST(request: NextRequest) {
                         } else if (followResult.follows === false) {
                           await clearUnlockAttempts(attemptKey)
                           console.log(`[webhook] ❌ DM unlock rejected: @${senderId} still doesn't follow`)
-                          const result = await sendFollowGate(user.access_token, { id: senderId }, content, { username: user.username, ruleId: match.id, title: "❌ Not Following Yet!", subtitle: `We couldn't verify your follow. Please follow @${user.username} and click the button again.` }, true)
+                          const result = await sendFollowGate(user.access_token, { id: senderId }, content, { username: user.username, ruleId: match.id, title: "❌ Você ainda não segue", subtitle: `Siga @${user.username} e toque no botão de novo.` }, true)
                           const conv = await incomingSaved
                           if (result?.ok && conv) {
                             try {
@@ -430,7 +439,7 @@ export async function POST(request: NextRequest) {
                                                     const result = await sendTextDM(
                                                       user.access_token,
                                                       { id: senderId },
-                                                      "⚠️ We couldn't verify your follow yet. Please reach out if this keeps happening.",
+                                                      "⚠️ Ainda não consegui confirmar que você segue o perfil. Me chama por aqui se continuar.",
                                                     )
                                                     const conv = await incomingSaved
                                                     if (result?.ok && conv) {
@@ -450,7 +459,7 @@ export async function POST(request: NextRequest) {
                                                     }
                                                   } else {
                                                     console.warn(`[webhook] ⚠️ DM unlock unverifiable (attempt ${attempts}/${UNLOCK_GATE_MAX_ATTEMPTS}) for @${senderId}`)
-                                                    const result = await sendFollowGate(user.access_token, { id: senderId }, content, { username: user.username, ruleId: match.id, subtitle: `Please follow @${user.username} to see this!` }, true)
+                                                    const result = await sendFollowGate(user.access_token, { id: senderId }, content, { username: user.username, ruleId: match.id, subtitle: `Siga @${user.username} para liberar!` }, true)
                                                     const conv = await incomingSaved
                                                     if (result?.ok && conv) {
                                                       try {
@@ -496,7 +505,7 @@ export async function POST(request: NextRequest) {
                         } else if (followResult.follows === false) {
                           await clearUnlockAttempts(attemptKey)
                           console.log(`[webhook] 🔒 DM follower gate: @${senderId} doesn't follow @${user.username}`)
-                          const result = await sendFollowGate(user.access_token, { id: senderId }, content, { username: user.username, ruleId: match.id, subtitle: `Please follow @${user.username} to see this!` })
+                          const result = await sendFollowGate(user.access_token, { id: senderId }, content, { username: user.username, ruleId: match.id, subtitle: `Siga @${user.username} para liberar!` })
                           const conv = await incomingSaved
                           if (result?.ok && conv) {
                             try {
@@ -520,7 +529,7 @@ export async function POST(request: NextRequest) {
                           const isAuthError = followResult.error === 'auth'
                           if (isAuthError) {
                             console.warn(`[webhook] ⚠️ DM follower gate auth failure for @${senderId}; sending gate`)
-                            const result = await sendFollowGate(user.access_token, { id: senderId }, content, { username: user.username, ruleId: match.id, title: "❌ Verification Failed", subtitle: `We can't verify your follow status. Please follow @${user.username} and try again.` })
+                            const result = await sendFollowGate(user.access_token, { id: senderId }, content, { username: user.username, ruleId: match.id, title: "❌ Não deu para confirmar", subtitle: `Siga @${user.username} e tente de novo.` })
                             const conv = await incomingSaved
                             if (result?.ok && conv) {
                               try {

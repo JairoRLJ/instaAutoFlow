@@ -1,9 +1,10 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getSupabaseServerClient } from "@/lib/supabase-server"
+import { getInstagramSession } from "@/lib/instagram-session"
 
 export async function GET(request: NextRequest) {
-  const userId = request.nextUrl.searchParams.get("userId")
-  if (!userId) return NextResponse.json({ error: "userId required" }, { status: 400 })
+  const userId = getInstagramSession(request)
+  if (!userId) return NextResponse.json({ error: "Entre novamente com o Instagram." }, { status: 401 })
 
   const supabase = await getSupabaseServerClient()
   const { data, error } = await supabase
@@ -23,9 +24,14 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
+  const userId = getInstagramSession(request)
+  if (!userId) return NextResponse.json({ error: "Entre novamente com o Instagram." }, { status: 401 })
   const body = await request.json()
-  const { userId, enabled, ai_context, groq_api_key, ai_base_url, ai_model } = body
-  if (!userId) return NextResponse.json({ error: "userId required" }, { status: 400 })
+  const { enabled, ai_context, groq_api_key, ai_base_url, ai_model } = body
+
+  if (ai_base_url && !/^https:\/\//i.test(ai_base_url)) {
+    return NextResponse.json({ error: "A URL da API precisa começar com https://" }, { status: 400 })
+  }
 
   const supabase = await getSupabaseServerClient()
   const update: Record<string, unknown> = {}

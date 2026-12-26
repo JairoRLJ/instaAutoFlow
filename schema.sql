@@ -1,4 +1,4 @@
--- Supabase Database Schema — Insta-P8
+-- Supabase Database Schema — instaAutoFlow
 -- This file is the canonical source of truth for the database structure.
 -- Run it directly in the Supabase SQL editor, or let the migration runner
 -- (`lib/supabase-migrate.ts`) sync it automatically on deploy.
@@ -78,6 +78,8 @@ CREATE TABLE IF NOT EXISTS public.webhook_events (
   data JSONB,
   processed_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE INDEX IF NOT EXISTS idx_webhook_events_user_type ON public.webhook_events(user_id, event_type);
 
 -- ==========================================
 -- 5. Table: public.automations
@@ -232,20 +234,12 @@ DROP POLICY IF EXISTS "Public Viewing" ON storage.objects;
 DROP POLICY IF EXISTS "Public Deletion" ON storage.objects;
 
 -- Create policies for storage
-CREATE POLICY "Public Uploads"
-ON storage.objects FOR INSERT
-TO public
-WITH CHECK (bucket_id = 'reels');
-
 CREATE POLICY "Public Viewing"
 ON storage.objects FOR SELECT
 TO public
 USING (bucket_id = 'reels');
 
-CREATE POLICY "Public Deletion"
-ON storage.objects FOR DELETE
-TO public
-USING (bucket_id = 'reels');
+-- Uploads and deletes are service-role only: the anon key is public.
 
 -- =========================================================================
 -- SECURITY: Row Level Security (RLS) for public schema tables

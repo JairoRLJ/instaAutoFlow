@@ -1,12 +1,15 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getSupabaseServerClient } from "@/lib/supabase-server"
+import { getInstagramSession } from "@/lib/instagram-session"
 
 export async function POST(request: NextRequest) {
     try {
-        const body = await request.json()
-        const { userId, recipientId, message, attachment } = body
+        const userId = getInstagramSession(request)
+        if (!userId) return NextResponse.json({ error: "Entre novamente com o Instagram." }, { status: 401 })
 
-        if (!userId || !recipientId || (!message && !attachment)) {
+        const { recipientId, message, attachment } = await request.json()
+
+        if (!recipientId || (!message && !attachment)) {
             return NextResponse.json({ error: "Missing required fields" }, { status: 400 })
         }
 

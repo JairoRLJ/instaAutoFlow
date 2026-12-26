@@ -18,7 +18,8 @@ export async function generateAIReply(
   userBaseUrl?: string | null,
   userModel?: string | null,
 ): Promise<string | null> {
-  const apiKey = userApiKey || process.env.GROQ_API_KEY || process.env.OPENAI_API_KEY
+  // A custom URL only ever receives the user's own key, never the server's.
+  const apiKey = userApiKey || (userBaseUrl ? null : process.env.GROQ_API_KEY || process.env.OPENAI_API_KEY)
   if (!apiKey) {
     console.warn("[ai-reply] No API key configured (GROQ_API_KEY or OPENAI_API_KEY)")
     return null
@@ -28,8 +29,8 @@ export async function generateAIReply(
   const model = userModel || process.env.AI_MODEL || (process.env.GROQ_API_KEY ? "llama-3.1-8b-instant" : "gpt-4o-mini")
 
   const systemPrompt = aiContext?.trim()
-    ? `You are replying to Instagram DMs on behalf of this account: ${aiContext.trim()}\n\nRules: max 1 sentence, casual Instagram tone, no hashtags, no emojis unless natural, never reveal you are AI. If you don't know something specific, say you'll get back to them.`
-    : "You are replying to Instagram DMs. Keep replies to 1 short sentence. Casual tone. No hashtags. Never reveal you are AI."
+    ? `You are replying to Instagram DMs on behalf of this account: ${aiContext.trim()}\n\nRules: max 1 sentence, casual Instagram tone, reply in the language of the message (Brazilian Portuguese by default), no hashtags, no emojis unless natural, never reveal you are AI. If you don't know something specific, say you'll get back to them.`
+    : "You are replying to Instagram DMs. Keep replies to 1 short sentence. Casual tone. Reply in the language of the message (Brazilian Portuguese by default). No hashtags. Never reveal you are AI."
 
   try {
     const res = await fetch(endpoint, {

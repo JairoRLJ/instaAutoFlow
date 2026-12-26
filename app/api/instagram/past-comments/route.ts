@@ -22,7 +22,7 @@ async function loadComments(userId: string, ruleId: unknown, postId: unknown) {
 }
 
 function unauthorized() {
-  return NextResponse.json({ error: "Sign in to Instagram again to review comments." }, { status: 401 })
+  return NextResponse.json({ error: "Entre novamente com o Instagram para ver os comentários." }, { status: 401 })
 }
 
 export async function GET(request: NextRequest) {
@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
   if (!userId) return unauthorized()
   try {
     const context = await loadComments(userId, request.nextUrl.searchParams.get("ruleId"), request.nextUrl.searchParams.get("postId"))
-    if (!context) return NextResponse.json({ error: "Active keyword automation or post not found." }, { status: 404 })
+    if (!context) return NextResponse.json({ error: "Automação ativa ou post não encontrado." }, { status: 404 })
     const deliveries = await getCommentDeliveries(context.db, userId, context.comments.map((comment) => comment.id))
     return NextResponse.json({
       comments: context.comments.filter((comment) => !deliveries.get(comment.id)?.private).map((comment) => ({
@@ -39,7 +39,7 @@ export async function GET(request: NextRequest) {
     })
   } catch (error) {
     console.error("[past-comments] Could not load comments", error)
-    return NextResponse.json({ error: "Could not load comments. Check your Instagram connection and try again." }, { status: 502 })
+    return NextResponse.json({ error: "Não foi possível carregar os comentários. Confira a conexão com o Instagram." }, { status: 502 })
   }
 }
 
@@ -57,16 +57,16 @@ export async function POST(request: NextRequest) {
   try {
     const context = await loadComments(userId, body.ruleId, body.postId)
     const comment = context?.comments.find((comment) => comment.id === body.commentId)
-    if (!context || !comment) return NextResponse.json({ error: "That comment is no longer eligible for this automation." }, { status: 404 })
+    if (!context || !comment) return NextResponse.json({ error: "Este comentário não vale mais para esta automação." }, { status: 404 })
 
     const result = await deliverCommentAutomation(context.db, context.owner, context.rule, comment, { privateOnly: true, recovering: true })
     if (result.private === "sent") return NextResponse.json({ success: true })
     if (result.private === "rate_limited") {
-      return NextResponse.json({ error: "Instagram is limiting replies. Try again later." }, { status: 429 })
+      return NextResponse.json({ error: "O Instagram limitou os envios. Tente mais tarde." }, { status: 429 })
     }
-    return NextResponse.json({ error: "Instagram did not confirm delivery. Check the conversation before sending again." }, { status: 409 })
+    return NextResponse.json({ error: "O Instagram não confirmou o envio. Confira a conversa antes de reenviar." }, { status: 409 })
   } catch (error) {
     console.error("[past-comments] Could not complete comment reply", error)
-    return NextResponse.json({ error: "Could not complete the reply. Check the conversation before sending again." }, { status: 502 })
+    return NextResponse.json({ error: "Não foi possível concluir. Confira a conversa antes de reenviar." }, { status: 502 })
   }
 }

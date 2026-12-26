@@ -1,0 +1,130 @@
+// Every dashboard route must reject a request without a signed session, and must ignore a userId sent by the client.
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const loadTypeScript = require('./load-typescript.cjs')
+
+process.env.INSTAGRAM_APP_SECRET = 'test-secret'
+process.env.CRON_SECRET = 'cron-secret'
+process.env.NEXT_PUBLIC_INSTAGRAM_REDIRECT_URI = 'https://app.example/api/instagram/callback'
+
+const PUBLIC = new Set(['instagram/callback', 'instagram/logout', 'instagram/test-login', 'instagram/webhook'])
+let queries = []
+let rows = () => null
+const db = { from(table) {
+  const entry = { table, filters: [] }
+  queries.push(entry)
+  const query = new Proxy({}, { get(_, method) {
+    if (method === 'then') return (resolve) => resolve({ data: rows(table, entry), error: null, count: 0 })
+    return (...args) => { entry.filters.push([method, ...args]); return query }
+  } })
+  return query
+} }
+const load = loadTypeScript({
+  'next/server': { NextResponse: {
+    json: (data, options) => ({ data, status: options?.status || 200, cookies: { delete() {} } }),
+    redirect: (url, status) => ({ url: String(url), status, headers: new Map() }),
+  } },
+  '@/lib/supabase-server': { getSupabaseServerClient: async () => db },
+  '@/lib/supabase-admin': { getSupabaseAdmin: () => db },
+})
+const request = (method, { token, body = {}, params = 'userId=victim', auth, agent = 'Mozilla' } = {}) => ({
+  method, url: `https://app.example/x?${params}`, nextUrl: new URL(`https://app.example/x?${params}`),
+  cookies: { get: () => token && { value: token } },
+  headers: { get: (name) => ({ authorization: auth, 'user-agent': agent, 'content-type': 'application/json' })[name.toLowerCase()] ?? null },
+  json: async () => body,
+})
+
+function routes(dir) {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((item) =>
+    item.isDirectory() ? routes(path.join(dir, item.name)) : item.name === 'route.ts' ? [path.join(dir, item.name)] : [])
+}
+
+async function main() {
+  let checked = 0
+  for (const file of routes('app/api')) {
+    const name = path.relative('app/api', path.dirname(file)).replaceAll('\\', '/')
+    if (PUBLIC.has(name)) continue
+    const route = load(file)
+    for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].filter((method) => route[method])) {
+      queries = []
+      const response = await route[method](request(method, { body: { userId: 'victim', recipientId: '1', message: 'x' } }))
+      assert.equal(response.status, 401, `${method} ${name} must require a session`)
+      assert.equal(queries.length, 0, `${method} ${name} must not touch the database without a session`)
+      checked++
+    }
+  }
+  assert.ok(checked >= 18, `only ${checked} handlers checked`)
+
+  let token
+  load('lib/instagram-session.ts').setInstagramSession({ cookies: { set: (_, value) => { token = value } } }, 'me', 60)
+  for (const [file, params] of [['inbox/conversations', 'userId=victim'], ['inbox/messages', 'conversationId=c1'], ['ice-breakers', 'userId=victim']]) {
+    queries = []
+    await load(`app/api/${file}/route.ts`).GET(request('GET', { token, params }))
+    assert.deepEqual(queries[0].filters.filter(([method, key]) => method === 'eq' && key === 'user_id'), [['eq', 'user_id', 'me']], file)
+  }
+  queries = []
+  const bad = await load('app/api/ice-breakers/route.ts').POST(request('POST', { token, body: { iceBreakers: [{ question: '' }] } }))
+  assert.equal(bad.status, 400)
+  assert.equal(queries.length, 0, 'invalid questions must not delete the saved ones')
+
+  // Keywords: accents, case, emoji and whole words
+  const { keywordMatches } = load('lib/automation-matching.ts')
+  for (const [keyword, text] of [['maçã', 'quero maçã'], ['preço', 'PRECO?'], ['preco', 'qual o preço'], ['🔥', 'top 🔥🔥'], ['c++', 'curso de c++!']]) {
+    assert.ok(keywordMatches(keyword, text), `${keyword} should match ${text}`)
+  }
+  for (const [keyword, text] of [['link', 'linkedin'], ['pre', 'preço']]) assert.ok(!keywordMatches(keyword, text))
+
+  // Tracked links and personalization
+  const { personalize, withTrackedLinks } = load('lib/tracked-links.ts')
+  const id = '11111111-2222-3333-4444-555555555555'
+  const content = { text_buttons: { text: 'Oi {usuario}!', buttons: [
+    { type: 'web_url', title: 'A', url: 'https://loja.example/a' }, { type: 'postback', title: 'B', payload: 'b' }, { type: 'web_url', title: 'C', url: 'javascript:alert(1)' },
+  ] } }
+  const tracked = withTrackedLinks(content, id).text_buttons.buttons
+  assert.equal(tracked[0].url, `https://app.example/r/${id}/0`)
+  assert.equal(tracked[1].payload, 'b')
+  assert.equal(tracked[2].url, 'javascript:alert(1)', 'invalid links are left for the sender to reject')
+  assert.equal(personalize(content, 'ana$&').text_buttons.text, 'Oi @ana$&!')
+  assert.equal(personalize(content).text_buttons.text, 'Oi!')
+
+  rows = (table) => table === 'automations' ? { user_id: 'me', response_content: content } : null
+  const click = (button, agent) => {
+    queries = []
+    return load('app/r/[ruleId]/[button]/route.ts').GET(request('GET', { agent }), { params: Promise.resolve({ ruleId: id, button }) })
+  }
+  const clicks = () => queries.filter((query) => query.table === 'webhook_events').length
+  assert.equal((await click('0')).url, 'https://loja.example/a')
+  assert.equal(clicks(), 1)
+  assert.equal((await click('0', 'facebookexternalhit/1.1')).url, 'https://loja.example/a')
+  assert.equal(clicks(), 0, 'link previews are not clicks')
+  assert.equal((await click('2')).url, 'https://app.example/')
+
+  // Token refresh
+  rows = (table, entry) => entry.filters.some(([method]) => method === 'update') ? null : [{ id: 'me', access_token: 'old' }]
+  queries = []
+  global.fetch = async (url) => {
+    assert.equal(new URL(url).searchParams.get('access_token'), 'old')
+    return Response.json({ access_token: 'new', expires_in: 100 })
+  }
+  const cron = load('app/api/cron/refresh-tokens/route.ts')
+  assert.deepEqual((await cron.GET(request('GET', { auth: 'Bearer cron-secret' }))).data, { refreshed: 1, failed: 0 })
+  assert.equal(queries[1].filters[0][1].access_token, 'new')
+  queries = []
+  global.fetch = async () => Response.json({ error: { code: 190 } }, { status: 400 })
+  const logError = console.error
+  console.error = () => {}
+  assert.deepEqual((await cron.GET(request('GET', { auth: 'Bearer cron-secret' }))).data, { refreshed: 0, failed: 1 })
+  assert.equal(queries.length, 1, 'a failed refresh keeps the current token')
+
+  // The server AI key never goes to a custom URL
+  process.env.GROQ_API_KEY = 'server-key'
+  let called = false
+  global.fetch = async () => { called = true; return Response.json({ choices: [] }) }
+  assert.equal(await load('lib/ai-reply.ts').generateAIReply('oi', '', [], null, 'https://other.example/v1'), null)
+  assert.equal(called, false)
+  console.error = logError
+
+  console.log(`PASS: ${checked} handlers require a session; ownership, keywords, tracked links, token refresh and AI key checks`)
+}
+main().catch((error) => { console.error(error); process.exitCode = 1 })

@@ -1,5 +1,5 @@
-import { timingSafeEqual } from "node:crypto"
 import { type NextRequest, NextResponse } from "next/server"
+import { isCronRequest } from "@/lib/cron-auth"
 import { parseContent } from "@/lib/automation-matching"
 import { COMMENT_OWNER_FIELDS, deliverCommentAutomation, getCommentDeliveries } from "@/lib/comment-automation"
 import { alreadyRepliedPublicly, findRecoveryComments, getCommentAutomations, getRecoveryPosts } from "@/lib/comment-recovery"
@@ -13,10 +13,7 @@ function rotate<T>(items: T[], tick: number) {
 }
 
 export async function POST(request: NextRequest) {
-  const secret = process.env.CRON_SECRET
-  const expected = Buffer.from(`Bearer ${secret || ""}`)
-  const authorization = Buffer.from(request.headers.get("authorization") || "")
-  if (!secret || authorization.length !== expected.length || !timingSafeEqual(authorization, expected)) {
+  if (!isCronRequest(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
 

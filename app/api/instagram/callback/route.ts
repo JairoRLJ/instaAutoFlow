@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getSupabaseServerClient } from "@/lib/supabase-server"
+import { subscribeToWebhooks } from "@/lib/instagram-account"
 import { setInstagramSession } from "@/lib/instagram-session"
 
 export async function GET(request: NextRequest) {
@@ -84,7 +85,6 @@ export async function POST(request: NextRequest) {
         `https://graph.instagram.com/v24.0/me?fields=user_id,username,profile_picture_url&access_token=${accessToken}`
       )
       const meData = await meRes.json()
-      console.log("[v0] 📋 /me response:", JSON.stringify(meData))
 
       if (meData.username) username = meData.username
       if (meData.profile_picture_url) profilePic = meData.profile_picture_url
@@ -117,8 +117,9 @@ export async function POST(request: NextRequest) {
       .upsert({ id: loginUserId, ...updates }, { onConflict: "id" })
 
     if (upsertError) throw upsertError
+    const webhookActive = await subscribeToWebhooks(accessToken)
 
-    const response = NextResponse.json({ success: true, username, userId: loginUserId, profilePic })
+    const response = NextResponse.json({ success: true, username, userId: loginUserId, profilePic, webhookActive })
     setInstagramSession(response, loginUserId, Number(expiresIn))
     return response
 

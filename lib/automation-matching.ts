@@ -13,11 +13,18 @@ export function parseContent(raw: unknown): ResponseContent {
   return raw && typeof raw === "object" ? raw as ResponseContent : {}
 }
 
+// "Preço", "preco" and "PREÇO" are the same keyword.
+function normalizeText(text: string) {
+  return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase()
+}
+
 export function keywordMatches(triggerValue: string, text: string, allowWildcard = true) {
+  const normalizedText = normalizeText(text)
   return (triggerValue || "").split(",").map((keyword) => keyword.trim()).filter(Boolean).some((keyword) => {
     if (keyword === "*") return allowWildcard
-    const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-    return new RegExp(`\\b${escaped}\\b`, "i").test(text)
+    const escaped = normalizeText(keyword).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    // \b only knows ASCII letters and never matches an emoji keyword.
+    return new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, "u").test(normalizedText)
   })
 }
 

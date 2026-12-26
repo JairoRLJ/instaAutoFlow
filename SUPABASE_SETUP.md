@@ -1,7 +1,7 @@
 # Supabase Setup
 
 This document covers the **one-time manual steps** required to set up the Supabase
-backend for InstaAuto. The runtime migration runner (`lib/supabase-migrate.ts`)
+backend for instaAutoFlow. The runtime migration runner (`lib/supabase-migrate.ts`)
 auto-creates tables on every cold start, but a few things still need to be applied
 by hand because the migration runner cannot switch into the `anon` role.
 

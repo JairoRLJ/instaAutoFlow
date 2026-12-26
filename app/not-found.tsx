@@ -1,26 +1,13 @@
 import Link from "next/link"
-import { ArrowUpRight, Zap } from "lucide-react"
-import styles from "./not-found.module.css"
+import { Logo } from "@/components/layout/logo"
 
 export default function NotFound() {
   return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <Link href="/" className={styles.brand} aria-label="Insta-P8 home">
-          <Zap size={21} fill="currentColor" aria-hidden="true" />
-          insta-p8
-        </Link>
-        <Link href="/" className={styles.homeLink}>Back to home <ArrowUpRight size={14} aria-hidden="true" /></Link>
-      </header>
-
-      <main className={styles.content}>
-        <p className={styles.code} aria-label="Error 404">404<span aria-hidden="true">.</span></p>
-        <h1>This page isn&apos;t real.</h1>
-        <p className={styles.description}>But your next big idea is.<br />Let&apos;s get you back to it.</p>
-        <Link href="/" className={styles.button}>Back to reality <ArrowUpRight size={16} aria-hidden="true" /></Link>
-      </main>
-
-      <footer className={styles.footer}><span>Wrong turn. Same possibilities.</span><span>PAGE NOT FOUND</span></footer>
-    </div>
+    <main className="flex min-h-screen flex-col items-center justify-center gap-5 px-6 text-center">
+      <Logo />
+      <h1 className="grad-text text-8xl font-bold">404</h1>
+      <p className="text-muted-foreground">Esta página não existe.</p>
+      <Link href="/" className="cta">Voltar ao início</Link>
+    </main>
   )
 }

@@ -1,10 +1,11 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getSupabaseServerClient } from "@/lib/supabase-server"
+import { getInstagramSession } from "@/lib/instagram-session"
 
 export async function GET(request: NextRequest) {
     try {
-        const userId = request.nextUrl.searchParams.get("userId")
-        if (!userId) return NextResponse.json({ error: "Missing userId" }, { status: 400 })
+        const userId = getInstagramSession(request)
+        if (!userId) return NextResponse.json({ error: "Entre novamente com o Instagram." }, { status: 401 })
 
         const supabase = await getSupabaseServerClient()
 
@@ -43,7 +44,13 @@ export async function GET(request: NextRequest) {
             .order("created_at", { ascending: false })
             .limit(5)
 
-        const results = await Promise.all([automationsQuery, activeQuery, audienceQuery, sentQuery, recentQuery])
+        const clicksQuery = supabase
+            .from("webhook_events")
+            .select("*", { count: "exact", head: true })
+            .eq("user_id", userId)
+            .eq("event_type", "link_click")
+
+        const results = await Promise.all([automationsQuery, activeQuery, audienceQuery, sentQuery, recentQuery, clicksQuery])
         const failed = results.find(result => result.error)
         if (failed?.error) throw failed.error
         const [
@@ -52,6 +59,7 @@ export async function GET(request: NextRequest) {
             { count: audienceCount },
             { count: messagesSentCount },
             { data: recentMessages },
+            { count: clicksCount },
         ] = results
 
         return NextResponse.json({
@@ -60,6 +68,7 @@ export async function GET(request: NextRequest) {
                 activeTriggers: activeTriggersCount || 0,
                 audienceReached: audienceCount || 0,
                 messagesSent: messagesSentCount || 0,
+                linkClicks: clicksCount || 0,
             },
             recentActivity: recentMessages || []
         })

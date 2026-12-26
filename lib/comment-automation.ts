@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { parseContent } from "./automation-matching"
 import { sendAutomationResponse, sendFollowGate, verifyFollowStatus } from "./automation-response"
 import { replyToComment, type SendResult } from "./instagram-api"
+import { personalize, withTrackedLinks } from "./tracked-links"
 import type { Automation } from "./types"
 
 export type CommentOwner = { id: string; business_account_id?: string; page_id?: string; username: string; access_token: string }
@@ -68,7 +69,7 @@ async function deliverOnce(
   return state
 }
 
-const DEFAULT_PUBLIC_REPLIES = ["Check your DMs! 📥", "Sent! 🔥", "Check inbox! ✨"]
+const DEFAULT_PUBLIC_REPLIES = ["Te mandei no direct! 📥", "Enviado! 🔥", "Olha seu direct! ✨"]
 
 export async function deliverCommentAutomation(
   db: SupabaseClient,
@@ -77,7 +78,10 @@ export async function deliverCommentAutomation(
   comment: InstagramComment,
   options: { privateOnly?: boolean; alreadyPublic?: () => Promise<boolean>; recovering?: boolean } = {},
 ) {
-  const content = parseContent(rule.response_content)
+  const content = personalize(
+    withTrackedLinks(parseContent(rule.response_content), rule.id),
+    comment.from?.username || comment.username,
+  )
   const replyMode = content.reply_mode || "both"
   const result: { private?: DeliveryState; public?: DeliveryState } = {}
   if (replyMode !== "public_only") {
@@ -99,7 +103,7 @@ export async function deliverCommentAutomation(
       const customReplies = Array.isArray(content.public_replies)
         ? content.public_replies.filter((reply) => typeof reply === "string" && reply.trim()) : []
       const replies = customReplies.length ? customReplies : DEFAULT_PUBLIC_REPLIES
-      const defaultReply = replyMode === "public_only" && !customReplies.length ? "Thanks for commenting!" : null
+      const defaultReply = replyMode === "public_only" && !customReplies.length ? "Obrigado pelo comentário!" : null
       return replyToComment(owner.access_token, comment.id, defaultReply || replies[Math.floor(Math.random() * replies.length)])
     })
   }

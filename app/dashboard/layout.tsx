@@ -1,65 +1,35 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { Sidebar } from "@/components/layout/sidebar"
-import { MobileNav } from "@/components/layout/mobile-nav"
-import { useInstagramSession } from "@/hooks/use-instagram-session"
+import { Suspense } from "react"
 import { Loader2 } from "lucide-react"
+import { Logo } from "@/components/layout/logo"
+import { MobileNav } from "@/components/layout/mobile-nav"
+import { Sidebar } from "@/components/layout/sidebar"
+import { useInstagramSession } from "@/hooks/use-instagram-session"
 
-export default function DashboardLayout({
-    children,
-}: {
-    children: React.ReactNode
-}) {
-    const { username, profilePic, logout, isLoading } = useInstagramSession()
-    const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+const loading = (
+  <div className="flex h-screen items-center justify-center" role="status" aria-label="Carregando">
+    <Loader2 className="size-8 animate-spin text-muted-foreground" />
+  </div>
+)
 
-    useEffect(() => {
-        setSidebarCollapsed(localStorage.getItem("insta-p8-sidebar") === "collapsed")
-    }, [])
+function Shell({ children }: { children: React.ReactNode }) {
+  const { userId, username, profilePic, logout, isLoading } = useInstagramSession()
+  if (isLoading || !userId) return loading
+  const account = { username: username || "conta", profilePic, onLogout: logout }
 
-    const toggleSidebar = () => {
-        setSidebarCollapsed(value => {
-            const next = !value
-            localStorage.setItem("insta-p8-sidebar", next ? "collapsed" : "expanded")
-            return next
-        })
-    }
+  return (
+    <div className="min-h-screen">
+      <div className="fixed inset-y-0 left-0 z-40 hidden md:block"><Sidebar {...account} /></div>
+      <header className="sticky top-0 z-40 flex h-16 items-center justify-between border-b border-border bg-[#05060f]/85 px-4 backdrop-blur-md md:hidden">
+        <Logo />
+        <MobileNav {...account} />
+      </header>
+      <main className="md:pl-[136px]">{children}</main>
+    </div>
+  )
+}
 
-    if (isLoading) {
-        return (
-            <div className="flex h-screen items-center justify-center bg-background text-foreground">
-                <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-            </div>
-        )
-    }
-
-    return (
-        <div className="flex min-h-screen bg-background text-foreground">
-            {/* Desktop Sidebar */}
-            <div className={`hidden md:flex md:flex-col md:fixed md:inset-y-0 z-50 transition-[width] duration-200 ${sidebarCollapsed ? "md:w-[72px]" : "md:w-64"}`}>
-                <Sidebar
-                    className="h-full border-r border-sidebar-border bg-sidebar text-sidebar-foreground"
-                    username={username || "User"}
-                    profilePic={profilePic}
-                    onLogout={logout}
-                    collapsed={sidebarCollapsed}
-                    onToggle={toggleSidebar}
-                />
-            </div>
-
-            {/* Main Content Area */}
-            <div className={`flex-1 flex flex-col transition-[padding] duration-200 ${sidebarCollapsed ? "md:pl-[72px]" : "md:pl-64"}`}>
-                {/* Mobile Header (Visible only on small screens) */}
-                <header className="md:hidden h-16 border-b border-border bg-background flex items-center justify-between px-4 sticky top-0 z-40">
-                    <span className="font-serif-display text-xl text-foreground">insta-p8</span>
-                    <MobileNav username={username || "User"} profilePic={profilePic} onLogout={logout} />
-                </header>
-
-                <main className="dashboard-canvas flex-1 relative overflow-auto">
-                    {children}
-                </main>
-            </div>
-        </div>
-    )
+export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+  return <Suspense fallback={loading}><Shell>{children}</Shell></Suspense>
 }

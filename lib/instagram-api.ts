@@ -81,17 +81,17 @@ export function buildFollowGateCard(params: {
     buttons.push({
       type: "web_url",
       url: `https://instagram.com/${params.username}`,
-      title: params.linkLabel?.trim().slice(0, 20) || "Follow",
+      title: params.linkLabel?.trim().slice(0, 20) || "Seguir",
     })
   }
   buttons.push({
     type: "postback",
-    title: params.buttonLabel?.trim().slice(0, 20) || "I Followed! ✅",
+    title: params.buttonLabel?.trim().slice(0, 20) || "Já segui! ✅",
     payload: `UNLOCK_CONTENT_${params.ruleId}`,
   })
   return {
-    title: params.title ?? "Before you lose me",
-    subtitle: params.subtitle ?? `Follow @${params.username} to unlock this content!`,
+    title: params.title ?? "Falta só um passo",
+    subtitle: params.subtitle ?? `Siga @${params.username} para liberar o conteúdo!`,
     buttons,
   }
 }

@@ -11,7 +11,7 @@ by hand because the migration runner cannot switch into the `anon` role.
 1. Create a Supabase project
 2. Run schema.sql in the SQL editor                  ← what this document covers
 3. Enable pg_cron for the cleanup job
-4. Copy URL + anon key + service role key into .env.local
+4. Copy URL + service role key into .env.local
 ```
 
 ---
@@ -96,7 +96,6 @@ Put these in `.env.local` (development) or your Vercel project settings
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ...           # safe to expose to the browser
 SUPABASE_SERVICE_ROLE_KEY=eyJ...                # server-only; bypasses RLS
 ```
 

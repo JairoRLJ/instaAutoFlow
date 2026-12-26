@@ -33,7 +33,7 @@ Você precisa de uma conta **profissional** no Instagram (Empresa ou Criador de 
 
 1. Crie um projeto.
 2. Em **SQL Editor**, cole todo o conteúdo de [`schema.sql`](schema.sql) e clique em **Run**.
-3. Em **Project Settings → API**, copie a URL, a chave `anon` e a chave `service_role`.
+3. Em **Project Settings → API**, copie a URL e a chave `service_role`.
 
 A `service_role` dá acesso total ao banco. Ela só pode ficar nas variáveis de ambiente. Detalhes e solução de problemas: [SUPABASE_SETUP.md](SUPABASE_SETUP.md) (em inglês).
 
@@ -53,7 +53,6 @@ Importe o repositório e cadastre as variáveis (modelo em [`.env.example`](.env
 | Variável | Valor |
 |---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | URL do projeto Supabase |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | chave `anon` |
 | `SUPABASE_SERVICE_ROLE_KEY` | chave `service_role` (secreta) |
 | `NEXT_PUBLIC_META_APP_ID` | ID do app da Meta |
 | `NEXT_PUBLIC_META_CONFIG_ID` | ID da configuração de login (`config_id`) |
